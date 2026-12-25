@@ -333,25 +333,25 @@ class TransactionsTable extends WP_List_Table {
        // All link
        $class = ($current == 'all' ? ' class="current"' :'');
        $all_url = remove_query_arg( 'transaction_status', $base_url );
-       $views['all']  = "<a href='{$all_url }' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
+       $views['all']  = "<a href='" . esc_url( $all_url ) . "' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
        $views['all'] .= '<span class="count">('.$summary->total_items.')</span>';
 
        // Completed link
        $Completed_url = add_query_arg( 'transaction_status', 'Completed', $base_url );
        $class = ($current == 'Completed' ? ' class="current"' :'');
-       $views['Completed'] = "<a href='{$Completed_url}' {$class} >".__( 'Completed', 'wp-lister-for-ebay' )."</a>";
+       $views['Completed'] = "<a href='" . esc_url( $Completed_url ) . "' {$class} >".__( 'Completed', 'wp-lister-for-ebay' )."</a>";
        if ( isset($summary->Completed) ) $views['Completed'] .= '<span class="count">('.$summary->Completed.')</span>';
 
        // Active link
        $Active_url = add_query_arg( 'transaction_status', 'Active', $base_url );
        $class = ($current == 'Active' ? ' class="current"' :'');
-       $views['Active'] = "<a href='{$Active_url}' {$class} >".__( 'Active', 'wp-lister-for-ebay' )."</a>";
+       $views['Active'] = "<a href='" . esc_url( $Active_url ) . "' {$class} >".__( 'Active', 'wp-lister-for-ebay' )."</a>";
        if ( isset($summary->Active) ) $views['Active'] .= '<span class="count">('.$summary->Active.')</span>';
 
        // Cancelled link
        $Cancelled_url = add_query_arg( 'transaction_status', 'Cancelled', $base_url );
        $class = ($current == 'Cancelled' ? ' class="current"' :'');
-       $views['Cancelled'] = "<a href='{$Cancelled_url}' {$class} >".__( 'Cancelled', 'wp-lister-for-ebay' )."</a>";
+       $views['Cancelled'] = "<a href='" . esc_url( $Cancelled_url ) . "' {$class} >".__( 'Cancelled', 'wp-lister-for-ebay' )."</a>";
        if ( isset($summary->Cancelled) ) $views['Cancelled'] .= '<span class="count">('.$summary->Cancelled.')</span>';
 
        return $views;

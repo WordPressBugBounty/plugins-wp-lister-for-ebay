@@ -501,43 +501,43 @@ class EbayOrdersTable extends WP_List_Table {
         // All link
         $class = ($current == 'all' ? ' class="current"' :'');
         $all_url = remove_query_arg( array( 'order_status', 'shipped', 'has_wc_order' ), $base_url );
-        $views['all']  = "<a href='{$all_url }' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
+        $views['all']  = "<a href='" . esc_url( $all_url ) . "' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
         $views['all'] .= '<span class="count">('.$summary->total_items.')</span>';
 
         // Shipped link
         $Shipped_url = add_query_arg( 'shipped', 'yes', $base_url );
         $class = ($current_shipped == 'yes' ? ' class="current"' :'');
-        $views['Shipped'] = "<a href='{$Shipped_url}' {$class} >".__( 'Shipped', 'wp-lister-for-ebay' )."</a>";
+        $views['Shipped'] = "<a href='" . esc_url( $Shipped_url ) . "' {$class} >".__( 'Shipped', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->shipped) ) $views['Shipped'] .= '<span class="count">('.$summary->shipped.')</span>';
 
         // Unshipped link
         $Unshipped_url = add_query_arg( 'shipped', 'no', $base_url );
         $class = ($current_shipped == 'no' ? ' class="current"' :'');
-        $views['Unshipped'] = "<a href='{$Unshipped_url}' {$class} >".__( 'Unshipped', 'wp-lister-for-ebay' )."</a>";
+        $views['Unshipped'] = "<a href='" . esc_url( $Unshipped_url ) . "' {$class} >".__( 'Unshipped', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->unshipped) ) $views['Unshipped'] .= '<span class="count">('.$summary->unshipped.')</span>';
 
         // Completed link
         $Completed_url = add_query_arg( 'order_status', 'Completed', $base_url );
         $class = ($current == 'Completed' ? ' class="current"' :'');
-        $views['Completed'] = "<a href='{$Completed_url}' {$class} >".__( 'Completed', 'wp-lister-for-ebay' )."</a>";
+        $views['Completed'] = "<a href='" . esc_url( $Completed_url ) . "' {$class} >".__( 'Completed', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->Completed) ) $views['Completed'] .= '<span class="count">('.$summary->Completed.')</span>';
 
         // Active link
         $Active_url = add_query_arg( 'order_status', 'Active', $base_url );
         $class = ($current == 'Active' ? ' class="current"' :'');
-        $views['Active'] = "<a href='{$Active_url}' {$class} >".__( 'Active', 'wp-lister-for-ebay' )."</a>";
+        $views['Active'] = "<a href='" . esc_url( $Active_url ) . "' {$class} >".__( 'Active', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->Active) ) $views['Active'] .= '<span class="count">('.$summary->Active.')</span>';
 
         // Cancelled link
         $Cancelled_url = add_query_arg( 'order_status', 'Cancelled', $base_url );
         $class = ($current == 'Cancelled' ? ' class="current"' :'');
-        $views['Cancelled'] = "<a href='{$Cancelled_url}' {$class} >".__( 'Cancelled', 'wp-lister-for-ebay' )."</a>";
+        $views['Cancelled'] = "<a href='" . esc_url( $Cancelled_url ) . "' {$class} >".__( 'Cancelled', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->Cancelled) ) $views['Cancelled'] .= '<span class="count">('.$summary->Cancelled.')</span>';
 
 	    // Refunded link
 	    $Refunded_url = add_query_arg( 'order_status', 'Refunded', $base_url );
 	    $class = ($current == 'Refunded' ? ' class="current"' :'');
-	    $views['Refunded'] = "<a href='{$Refunded_url}' {$class} >".__( 'Refunded', 'wp-lister-for-ebay' )."</a>";
+	    $views['Refunded'] = "<a href='" . esc_url( $Refunded_url ) . "' {$class} >".__( 'Refunded', 'wp-lister-for-ebay' )."</a>";
 	    if ( isset($summary->Refunded) ) $views['Refunded'] .= '<span class="count">('.$summary->Refunded.')</span>';
 
 

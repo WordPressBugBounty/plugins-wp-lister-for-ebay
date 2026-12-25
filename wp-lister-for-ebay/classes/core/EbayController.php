@@ -1,6 +1,9 @@
 <?php
 
 class EbayController {
+
+    // HTTP code (0 = no connection) and raw body of the last failed getOAuthAccessToken() call. Do not log the body.
+    public static $last_token_error = null;
     
     var $logger;
 
@@ -184,6 +187,7 @@ class EbayController {
 
     public static function getOAuthAccessToken( $refresh_token, $sandbox = false, $mint_token = false ) {
         WPLE()->logger->info('getOAuthAccessToken');
+        self::$last_token_error = null;
         $sandbox = ($sandbox) ? 1 : 0;
         $action = $mint_token ? 'mint_access_token' : 'get_access_token';
         // The refresh token (or auth code) travels in the POST body, not in the URL, so it never shows up
@@ -213,17 +217,20 @@ class EbayController {
         }
 
         if ( is_wp_error( $response ) ) {
+            self::$last_token_error = array( 'http' => 0, 'body' => '' );
             WPLE()->logger->error( 'getOauthAccessToken error: '. $response->get_error_message() );
             wple_show_message( 'Error fetching token. Auth Server said '. wple_esc_data( $response->get_error_message() ) .'. Please Connect with eBay again.', 'error' );
             return false;
         } elseif ( wp_remote_retrieve_response_code( $response ) != 200 ) {
+            self::$last_token_error = array( 'http' => (int) wp_remote_retrieve_response_code( $response ), 'body' => (string) wp_remote_retrieve_body( $response ) );
             WPLE()->logger->error( 'Error HTTP('.wp_remote_retrieve_response_code( $response ).'): '. print_r($body,1) );
 
             if ( is_object($body) && isset( $body->errorMessage ) ) {
                 $error = $body->errorMessage->error[0]->longMessage;
                 $message = 'Error fetching token. eBay said "'. wple_esc_data( $error ) .'". Please try Connect with eBay again.';
             } else {
-                $message = 'Error fetching token. Auth Server said '. wple_esc_data( $body->error_description ) .'. Please Connect with eBay again.';
+                $error   = isset( $body->error_description ) ? $body->error_description : 'HTTP '. wp_remote_retrieve_response_code( $response );
+                $message = 'Error fetching token. Auth Server said '. wple_esc_data( $error ) .'. Please Connect with eBay again.';
             }
 
             wple_show_message( $message, 'error' );

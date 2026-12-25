@@ -432,32 +432,32 @@ class LogTable extends WP_List_Table {
        // All link
        $class = ($current == 'all' ? ' class="current"' :'');
        $all_url = remove_query_arg( 'log_status', $base_url );
-       $views['all']  = "<a href='{$all_url }' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
+       $views['all']  = "<a href='" . esc_url( $all_url ) . "' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
        $views['all'] .= '<span class="count">('.$summary->all_status_count.')</span>';
 
        // Success link
        $Success_url = add_query_arg( 'log_status', 'Success', $base_url );
        $class = ($current == 'Success' ? ' class="current"' :'');
-       $views['Success'] = "<a href='{$Success_url}' {$class} >".__( 'Successful', 'wp-lister-for-ebay' )."</a>";
+       $views['Success'] = "<a href='" . esc_url( $Success_url ) . "' {$class} >".__( 'Successful', 'wp-lister-for-ebay' )."</a>";
        if ( isset($summary->Success) ) $views['Success'] .= '<span class="count">('.$summary->Success.')</span>';
 
        // Warning link
        $Warning_url = add_query_arg( 'log_status', 'Warning', $base_url );
        $class = ($current == 'Warning' ? ' class="current"' :'');
-       $views['Warning'] = "<a href='{$Warning_url}' {$class} >".__( 'Warnings', 'wp-lister-for-ebay' )."</a>";
+       $views['Warning'] = "<a href='" . esc_url( $Warning_url ) . "' {$class} >".__( 'Warnings', 'wp-lister-for-ebay' )."</a>";
        if ( isset($summary->Warning) ) $views['Warning'] .= '<span class="count">('.$summary->Warning.')</span>';
 
        // Failure link
        $Failure_url = add_query_arg( 'log_status', 'Failure', $base_url );
        $class = ($current == 'Failure' ? ' class="current"' :'');
-       $views['Failure'] = "<a href='{$Failure_url}' {$class} >".__( 'Failed', 'wp-lister-for-ebay' )."</a>";
+       $views['Failure'] = "<a href='" . esc_url( $Failure_url ) . "' {$class} >".__( 'Failed', 'wp-lister-for-ebay' )."</a>";
        if ( isset($summary->Failure) ) $views['Failure'] .= '<span class="count">('.$summary->Failure.')</span>';
 
        // PartialFailure link
        if ( isset($summary->PartialFailure) ) {
            $PartialFailure_url = add_query_arg( 'log_status', 'PartialFailure', $base_url );
            $class = ($current == 'PartialFailure' ? ' class="current"' :'');
-           $views['PartialFailure'] = "<a href='{$PartialFailure_url}' {$class} >".__( 'Partial Failure', 'wp-lister-for-ebay' )."</a>";
+           $views['PartialFailure'] = "<a href='" . esc_url( $PartialFailure_url ) . "' {$class} >".__( 'Partial Failure', 'wp-lister-for-ebay' )."</a>";
            $views['PartialFailure'] .= '<span class="count">('.$summary->PartialFailure.')</span>';       
        }
 
@@ -465,7 +465,7 @@ class LogTable extends WP_List_Table {
        if ( isset($summary->unknown) ) {
            $unknown_url = add_query_arg( 'log_status', 'unknown', $base_url );
            $class = ($current == 'unknown' ? ' class="current"' :'');
-           $views['unknown'] = "<a href='{$unknown_url}' {$class} >".__( 'Unknown', 'wp-lister-for-ebay' )."</a>";
+           $views['unknown'] = "<a href='" . esc_url( $unknown_url ) . "' {$class} >".__( 'Unknown', 'wp-lister-for-ebay' )."</a>";
            $views['unknown'] .= '<span class="count">('.$summary->unknown.')</span>';       
        }
 

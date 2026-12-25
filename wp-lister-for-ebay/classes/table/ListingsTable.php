@@ -1279,70 +1279,70 @@ class ListingsTable extends WP_List_Table {
         // All link
         $class = ($current == 'all' ? ' class="current"' :'');
         $all_url = remove_query_arg( 'listing_status', $base_url );
-        $views['all']  = "<a href='{$all_url }' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
+        $views['all']  = "<a href='" . esc_url( $all_url ) . "' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
         $views['all'] .= '<span class="count">('.$summary->total_items.')</span>';
 
         // prepared link
         $prepared_url = add_query_arg( 'listing_status', 'prepared', $base_url );
         $class = ($current == 'prepared' ? ' class="current"' :'');
-        $views['prepared'] = "<a href='{$prepared_url}' {$class} >".__( 'Prepared', 'wp-lister-for-ebay' )."</a>";
+        $views['prepared'] = "<a href='" . esc_url( $prepared_url ) . "' {$class} >".__( 'Prepared', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->prepared) ) $views['prepared'] .= '<span class="count">('.$summary->prepared.')</span>';
 
         // verified link
         $verified_url = add_query_arg( 'listing_status', 'verified', $base_url );
         $class = ($current == 'verified' ? ' class="current"' :'');
-        $views['verified'] = "<a href='{$verified_url}' {$class} >".__( 'Verified', 'wp-lister-for-ebay' )."</a>";
+        $views['verified'] = "<a href='" . esc_url( $verified_url ) . "' {$class} >".__( 'Verified', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->verified) ) $views['verified'] .= '<span class="count">('.$summary->verified.')</span>';
 
         // published link
         $published_url = add_query_arg( 'listing_status', 'published', $base_url );
         $class = ($current == 'published' ? ' class="current"' :'');
-        $views['published'] = "<a href='{$published_url}' {$class} >".__( 'Published', 'wp-lister-for-ebay' )."</a>";
+        $views['published'] = "<a href='" . esc_url( $published_url ) . "' {$class} >".__( 'Published', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->published) ) $views['published'] .= '<span class="count">('.$summary->published.')</span>';
 
         // changed link
         $changed_url = add_query_arg( 'listing_status', 'changed', $base_url );
         $class = ($current == 'changed' ? ' class="current"' :'');
-        $views['changed'] = "<a href='{$changed_url}' {$class} >".__( 'Changed', 'wp-lister-for-ebay' )."</a>";
+        $views['changed'] = "<a href='" . esc_url( $changed_url ) . "' {$class} >".__( 'Changed', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->changed) ) $views['changed'] .= '<span class="count">('.$summary->changed.')</span>';
 
         // ended link
         $ended_url = add_query_arg( 'listing_status', 'ended', $base_url );
         $class = ($current == 'ended' ? ' class="current"' :'');
-        $views['ended'] = "<a href='{$ended_url}' {$class} >".__( 'Ended', 'wp-lister-for-ebay' )."</a>";
+        $views['ended'] = "<a href='" . esc_url( $ended_url ) . "' {$class} >".__( 'Ended', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->ended) ) $views['ended'] .= '<span class="count">('.$summary->ended.')</span>';
 
         // With errors
         if ( $summary->with_errors ) {
             $view_url = add_query_arg( 'listing_status', 'error', $base_url );
             $class = $current == 'error' ? ' class="current"' :'';
-            $views['with_errors'] = "<a href='{$view_url}' {$class} title='Show listings with errors'>".__( 'With Errors', 'wp-lister-for-ebay' )."</a>";
+            $views['with_errors'] = "<a href='" . esc_url( $view_url ) . "' {$class} title='Show listings with errors'>".__( 'With Errors', 'wp-lister-for-ebay' )."</a>";
             if ( isset($summary->with_errors) ) $views['with_errors'] .= '<span class="count">('.$summary->with_errors.')</span>';
         }
 
         // archived link
         $archived_url = add_query_arg( 'listing_status', 'archived', $base_url );
         $class = ($current == 'archived' ? ' class="current"' :'');
-        $views['archived'] = "<a href='{$archived_url}' {$class} >".__( 'Archived', 'wp-lister-for-ebay' )."</a>";
+        $views['archived'] = "<a href='" . esc_url( $archived_url ) . "' {$class} >".__( 'Archived', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->archived) ) $views['archived'] .= '<span class="count">('.$summary->archived.')</span>';
 
         // sold link
         $sold_url = add_query_arg( 'listing_status', 'sold', $base_url );
         $class = ($current == 'sold' ? ' class="current"' :'');
-        $views['sold'] = "<a href='{$sold_url}' {$class} >".__( 'Sold', 'wp-lister-for-ebay' )."</a>";
+        $views['sold'] = "<a href='" . esc_url( $sold_url ) . "' {$class} >".__( 'Sold', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->sold) ) $views['sold'] .= '<span class="count">('.$summary->sold.')</span>';
 
         // relist link
         $sold_url = add_query_arg( 'listing_status', 'relist', $base_url );
         $class = ($current == 'relist' ? ' class="current"' :'');
-        $views['relist'] = "<a href='{$sold_url}' {$class} title='Show ended listings which are in stock and can be relisted.'>".__( 'Relist', 'wp-lister-for-ebay' )."</a>";
+        $views['relist'] = "<a href='" . esc_url( $sold_url ) . "' {$class} title='Show ended listings which are in stock and can be relisted.'>".__( 'Relist', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->relist) ) $views['relist'] .= '<span class="count">('.$summary->relist.')</span>';
 
         // autorelist link
         if ( $summary->autorelist ) {
            $sold_url = add_query_arg( 'listing_status', 'autorelist', $base_url );
            $class = ($current == 'autorelist' ? ' class="current"' :'');
-           $views['autorelist'] = "<a href='{$sold_url}' {$class} title='Show ended listings which are scheduled to be relisted.'>".__( 'Scheduled', 'wp-lister-for-ebay' )."</a>";
+           $views['autorelist'] = "<a href='" . esc_url( $sold_url ) . "' {$class} title='Show ended listings which are scheduled to be relisted.'>".__( 'Scheduled', 'wp-lister-for-ebay' )."</a>";
            if ( isset($summary->autorelist) ) $views['autorelist'] .= '<span class="count">('.$summary->autorelist.')</span>';
         }
 
@@ -1350,7 +1350,7 @@ class ListingsTable extends WP_List_Table {
         if ( $summary->locked ) {
            $sold_url = add_query_arg( 'listing_status', 'locked', $base_url );
            $class = ($current == 'locked' ? ' class="current"' :'');
-           $views['locked'] = "<a href='{$sold_url}' {$class} title='Show locked listings'>".__( 'Locked', 'wp-lister-for-ebay' )."</a>";
+           $views['locked'] = "<a href='" . esc_url( $sold_url ) . "' {$class} title='Show locked listings'>".__( 'Locked', 'wp-lister-for-ebay' )."</a>";
            if ( isset($summary->locked) ) $views['locked'] .= '<span class="count">('.$summary->locked.')</span>';
         }
 
@@ -1358,7 +1358,7 @@ class ListingsTable extends WP_List_Table {
         if ( $summary->unlocked ) {
             $sold_url = add_query_arg( 'listing_status', 'unlocked', $base_url );
             $class = ($current == 'unlocked' ? ' class="current"' :'');
-            $views['unlocked'] = "<a href='{$sold_url}' {$class} title='Show unlocked listings'>".__( 'Unlocked', 'wp-lister-for-ebay' )."</a>";
+            $views['unlocked'] = "<a href='" . esc_url( $sold_url ) . "' {$class} title='Show unlocked listings'>".__( 'Unlocked', 'wp-lister-for-ebay' )."</a>";
             if ( isset($summary->unlocked) ) $views['unlocked'] .= '<span class="count">('.$summary->unlocked.')</span>';
         }
 

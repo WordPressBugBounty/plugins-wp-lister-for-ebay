@@ -1447,13 +1447,13 @@ class WPL_WooBackendIntegration {
 		$class = ( isset( $_REQUEST['is_on_ebay'] ) && $_REQUEST['is_on_ebay'] == 'yes' ) ? 'current' : '';
 		$query_string = esc_url_raw( remove_query_arg( array( 'is_on_ebay' ) ) );
 		$query_string = add_query_arg( 'is_on_ebay', urlencode('yes'), $query_string );
-		$views['listed'] = sprintf( '<a href="%s" class="%s">%s %s</a>', $query_string, $class, __( 'On eBay', 'wp-lister-for-ebay' ), $on_ebay_count );
+		$views['listed'] = sprintf( '<a href="%s" class="%s">%s %s</a>', esc_url( $query_string ), $class, __( 'On eBay', 'wp-lister-for-ebay' ), $on_ebay_count );
 
 		// Not on eBay
 		$class = ( isset( $_REQUEST['is_on_ebay'] ) && $_REQUEST['is_on_ebay'] == 'no' ) ? 'current' : '';
 		$query_string = esc_url_raw( remove_query_arg( array( 'is_on_ebay' ) ) );
 		$query_string = add_query_arg( 'is_on_ebay', urlencode('no'), $query_string );
-		$views['unlisted'] = sprintf( '<a href="%s" class="%s">%s %s</a>', $query_string, $class, __( 'Not on eBay', 'wp-lister-for-ebay' ), $not_on_ebay_count );
+		$views['unlisted'] = sprintf( '<a href="%s" class="%s">%s %s</a>', esc_url( $query_string ), $class, __( 'Not on eBay', 'wp-lister-for-ebay' ), $not_on_ebay_count );
 
 		// debug query
 		// $views['unlisted'] .= "<br>".$wp_query->request."<br>";
@@ -1486,13 +1486,13 @@ class WPL_WooBackendIntegration {
 		$class = ( isset( $_REQUEST['is_from_ebay'] ) && $_REQUEST['is_from_ebay'] == 'yes' ) ? 'current' : '';
 		$query_string = esc_url_raw( remove_query_arg( array( 'is_from_ebay', 'is_from_amazon' ) ) );
 		$query_string = add_query_arg( 'is_from_ebay', urlencode('yes'), $query_string );
-		$views['listed'] = '<a href="'. $query_string . '" class="' . $class . '">' . __( 'Placed on eBay', 'wp-lister-for-ebay' ) . '</a>';
+		$views['listed'] = '<a href="'. esc_url( $query_string ) . '" class="' . $class . '">' . __( 'Placed on eBay', 'wp-lister-for-ebay' ) . '</a>';
 
 		// Not placed on eBay
 		$class = ( isset( $_REQUEST['is_from_ebay'] ) && $_REQUEST['is_from_ebay'] == 'no' ) ? 'current' : '';
 		$query_string = esc_url_raw( remove_query_arg( array( 'is_from_ebay' ) ) );
 		$query_string = add_query_arg( 'is_from_ebay', urlencode('no'), $query_string );
-		$views['unlisted'] = '<a href="'. $query_string . '" class="' . $class . '">' . __( 'Not placed on eBay', 'wp-lister-for-ebay' ) . '</a>';
+		$views['unlisted'] = '<a href="'. esc_url( $query_string ) . '" class="' . $class . '">' . __( 'Not placed on eBay', 'wp-lister-for-ebay' ) . '</a>';
 
 		// debug query
 		// $views['unlisted'] .= "<br>".$wp_query->request."<br>";

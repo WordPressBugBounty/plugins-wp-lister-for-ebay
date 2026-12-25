@@ -357,7 +357,7 @@ class ToolsPage extends WPL_Page {
 						// and always answers eBay error 16112 "Invalid authentication method" here.
 						// Measure what can actually expire instead: mint a fresh access token from
 						// the stored refresh token, which is the credential that really goes stale.
-						$minted = WPLE_eBayAccount::maybeMintToken( $account->id, true );
+						$minted = WPLE_eBayAccount::maybeMintToken( $account->id, true, true ); // user action: ignore a pause
 
 						if ( $minted ) {
 							$account = WPLE_eBayAccount::getAccount( $account->id );

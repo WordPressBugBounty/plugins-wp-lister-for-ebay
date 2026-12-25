@@ -334,19 +334,19 @@ class EbayMessagesTable extends WP_List_Table {
         // All link
         $class = ($current == 'all' ? ' class="current"' :'');
         $all_url = remove_query_arg( 'message_status', $base_url );
-        $views['all']  = "<a href='{$all_url }' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
+        $views['all']  = "<a href='" . esc_url( $all_url ) . "' {$class} >".__( 'All', 'wp-lister-for-ebay' )."</a>";
         $views['all'] .= '<span class="count">('.$summary->total_items.')</span>';
 
         // Read link
         $Read_url = add_query_arg( 'message_status', 'Read', $base_url );
         $class = ($current == 'Read' ? ' class="current"' :'');
-        $views['Read'] = "<a href='{$Read_url}' {$class} >".__( 'Read', 'wp-lister-for-ebay' )."</a>";
+        $views['Read'] = "<a href='" . esc_url( $Read_url ) . "' {$class} >".__( 'Read', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->Read) ) $views['Read'] .= '<span class="count">('.$summary->Read.')</span>';
 
         // Unread link
         $Unread_url = add_query_arg( 'message_status', 'Unread', $base_url );
         $class = ($current == 'Unread' ? ' class="current"' :'');
-        $views['Unread'] = "<a href='{$Unread_url}' {$class} >".__( 'Unread', 'wp-lister-for-ebay' )."</a>";
+        $views['Unread'] = "<a href='" . esc_url( $Unread_url ) . "' {$class} >".__( 'Unread', 'wp-lister-for-ebay' )."</a>";
         if ( isset($summary->Unread) ) $views['Unread'] .= '<span class="count">('.$summary->Unread.')</span>';
 
         return $views;

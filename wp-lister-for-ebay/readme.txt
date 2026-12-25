@@ -3,7 +3,7 @@ Contributors: wp-lab
 Tags: ebay, woocommerce, products, export
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 3.8.17.3
+Stable tag: 3.8.17.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -102,6 +102,12 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 6. Template Editor
 
 == Changelog ==
+= 3.8.17.5 - 2026-12-25 =
+* Security: improved escaping in admin list pages.
+
+= 3.8.17.4 - 2026-12-25 =
+* Fix: WP-Lister pauses token requests after a refusal, instead of sending a new one with every eBay call. If eBay calls keep failing, a message asks you to reconnect the account. A reconnected account works at once.
+
 = 3.8.17.3 - 2026-12-25 =
 * Security: Several security fixes. We recommend updating.
 * Fix: Product details with quotation marks were cut off on save.
