@@ -70,14 +70,14 @@ class NetworkSitesTable extends WP_List_Table {
     function column_default($item, $column_name){
         switch($column_name){
             case 'blog_id':
-                return $item[$column_name];
+                return wple_esc_data( $item[$column_name] );
             case 'LastTimeModified':
                 // use date format from wp
                 $date = mysql2date( get_option('date_format'), $item[$column_name] );
                 $time = mysql2date( 'H:i', $item[$column_name] );
                 return sprintf('%1$s <br><span style="color:silver">%2$s</span>', $date, $time );
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
     
@@ -113,13 +113,13 @@ class NetworkSitesTable extends WP_List_Table {
         
         //Build row actions
         $actions = array(
-            'dashboard'  => sprintf('<a href="%s/wp-admin/">%s</a>', $blog_details->siteurl, __( 'Dashboard', 'wp-lister-for-ebay' ) ),
-            'settings'   => sprintf('<a href="%s/wp-admin/admin.php?page=wplister-settings">%s</a>', $blog_details->siteurl, __( 'Settings', 'wp-lister-for-ebay' ) ),
+            'dashboard'  => sprintf('<a href="%s/wp-admin/">%s</a>', esc_url( $blog_details->siteurl ), __( 'Dashboard', 'wp-lister-for-ebay' ) ),
+            'settings'   => sprintf('<a href="%s/wp-admin/admin.php?page=wplister-settings">%s</a>', esc_url( $blog_details->siteurl ), __( 'Settings', 'wp-lister-for-ebay' ) ),
             // 'reinstall'  => sprintf('<a href="?page=%s&action=%s&site=%s">%s</a>',$page,'reinstall',$item['blog_id'],__( 'Re-Install', 'wp-lister-for-ebay' )),
-            'install'    => sprintf('<a href="?page=%s&action=%s&site=%s">%s</a>',$page,'install',$item['blog_id'],__( 'Install', 'wp-lister-for-ebay' )),
-            'uninstall'  => sprintf('<a href="?page=%s&action=%s&site=%s">%s</a>',$page,'uninstall',$item['blog_id'],__( 'Uninstall', 'wp-lister-for-ebay' )),
-            'activate'   => sprintf('<a href="?page=%s&action=%s&site=%s">%s</a>',$page,'activate',$item['blog_id'],__( 'Activate', 'wp-lister-for-ebay' )),
-            'deactivate' => sprintf('<a href="?page=%s&action=%s&site=%s">%s</a>',$page,'deactivate',$item['blog_id'],__( 'Deactivate', 'wp-lister-for-ebay' )),
+            'install'    => sprintf('<a href="?page=%s&action=%s&site=%s&_wpnonce=%s">%s</a>',$page,'install',$item['blog_id'],wp_create_nonce( 'wplister_network_site_action' ),__( 'Install', 'wp-lister-for-ebay' )),
+            'uninstall'  => sprintf('<a href="?page=%s&action=%s&site=%s&_wpnonce=%s">%s</a>',$page,'uninstall',$item['blog_id'],wp_create_nonce( 'wplister_network_site_action' ),__( 'Uninstall', 'wp-lister-for-ebay' )),
+            'activate'   => sprintf('<a href="?page=%s&action=%s&site=%s&_wpnonce=%s">%s</a>',$page,'activate',$item['blog_id'],wp_create_nonce( 'wplister_network_site_action' ),__( 'Activate', 'wp-lister-for-ebay' )),
+            'deactivate' => sprintf('<a href="?page=%s&action=%s&site=%s&_wpnonce=%s">%s</a>',$page,'deactivate',$item['blog_id'],wp_create_nonce( 'wplister_network_site_action' ),__( 'Deactivate', 'wp-lister-for-ebay' )),
             // 'edit'      => sprintf('<a href="?page=%s&action=%s&site=%s">%s</a>',$page,'edit',$item['blog_id'],__( 'Edit', 'wp-lister-for-ebay' )),
         );
 
@@ -143,7 +143,7 @@ class NetworkSitesTable extends WP_List_Table {
 
         //Return the title contents
         return sprintf('%1$s %2$s',
-            /*$1%s*/ $blog_details->blogname,
+            /*$1%s*/ wple_esc_data( $blog_details->blogname ),
             /*$2%s*/ $this->row_actions($actions)
         );
     }
@@ -176,7 +176,7 @@ class NetworkSitesTable extends WP_List_Table {
     // }
 
     function column_ebay_id($item){
-        return $this->blog->user;
+        return wple_esc_data( $this->blog->user );
     }
 
     function column_db_version($item){

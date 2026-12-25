@@ -16,42 +16,42 @@
 
 <body class="wple_modal_container">
 
-    <h2>Details for transaction #<?php echo $wpl_transaction['id'] ?></h2>
+    <h2>Details for transaction #<?php echo wple_esc_data( $wpl_transaction['id'] ) ?></h2>
 
     <table width="100%" border="0">
         <tr>
             <td width="20%">            
                 <b>Date:</b>
             </td><td>
-                <?php echo $wpl_transaction['date_created'] ?>
+                <?php echo wple_esc_data( $wpl_transaction['date_created'] ) ?>
             </td>
         </tr>
         <tr>
             <td>            
                 <b>eBay Order ID:</b>
             </td><td>
-                <?php echo $wpl_transaction['order_id'] ?>
+                <?php echo wple_esc_data( $wpl_transaction['order_id'] ) ?>
             </td>
         </tr>
         <tr>
             <td>            
                 <b>eBay Item ID:</b>
             </td><td>
-                <?php echo $wpl_transaction['item_id'] ?>
+                <?php echo wple_esc_data( $wpl_transaction['item_id'] ) ?>
             </td>
         </tr>
         <tr>
             <td>            
                 <b>eBay Buyer:</b>
             </td><td>
-                <?php echo $d->Buyer->UserID ? $d->Buyer->UserID : $wpl_transaction['buyer_userid'] ?>
+                <?php echo wple_esc_data( $d->Buyer->UserID ? $d->Buyer->UserID : $wpl_transaction['buyer_userid'] ) ?>
             </td>
         </tr>
         <tr>
             <td>            
                 <b>Buyer Email:</b>
             </td><td>
-                <?php echo $d->Buyer->Email ?>
+                <?php echo wple_esc_data( $d->Buyer->Email ) ?>
             </td>
         </tr>
         <?php if ( $d->BuyerCheckoutMessage != '' ) : ?>
@@ -59,7 +59,7 @@
             <td>            
                 <b>Message:</b>
             </td><td>
-                <?php echo $d->BuyerCheckoutMessage ?>
+                <?php echo wple_esc_data( $d->BuyerCheckoutMessage ) ?>
             </td>
         </tr>
         <?php endif; ?>
@@ -72,37 +72,37 @@
         <tr><td width="50%">
             
             <b>Shipping address:</b><br>
-            <?php echo @$d->Buyer->BuyerInfo->ShippingAddress->Name ? $d->Buyer->BuyerInfo->ShippingAddress->Name : $wpl_transaction['buyer_name']?> <br>
-            <?php echo @$d->Buyer->BuyerInfo->ShippingAddress->Street1 ?> <br>
+            <?php echo wple_esc_data( @$d->Buyer->BuyerInfo->ShippingAddress->Name ? $d->Buyer->BuyerInfo->ShippingAddress->Name : $wpl_transaction['buyer_name'] )?> <br>
+            <?php echo wple_esc_data( @$d->Buyer->BuyerInfo->ShippingAddress->Street1 ) ?> <br>
             <?php if (@$d->Buyer->BuyerInfo->ShippingAddress->Street2): ?>
-            <?php echo $d->Buyer->BuyerInfo->ShippingAddress->Street2 ?> <br>
+            <?php echo wple_esc_data( $d->Buyer->BuyerInfo->ShippingAddress->Street2 ) ?> <br>
             <?php endif; ?>
-            <?php echo @$d->Buyer->BuyerInfo->ShippingAddress->PostalCode ?> 
-            <?php echo @$d->Buyer->BuyerInfo->ShippingAddress->CityName ?> <br>
-            <?php echo @$d->Buyer->BuyerInfo->ShippingAddress->CountryName ?> <br>
+            <?php echo wple_esc_data( @$d->Buyer->BuyerInfo->ShippingAddress->PostalCode ) ?> 
+            <?php echo wple_esc_data( @$d->Buyer->BuyerInfo->ShippingAddress->CityName ) ?> <br>
+            <?php echo wple_esc_data( @$d->Buyer->BuyerInfo->ShippingAddress->CountryName ) ?> <br>
             <br>
             <b>Shipping service:</b><br>
-            <?php echo @$d->ShippingServiceSelected->ShippingService ?> <br>
+            <?php echo wple_esc_data( @$d->ShippingServiceSelected->ShippingService ) ?> <br>
             <br>
 
         </td><td width="50%">
 
             <b>Payment address:</b><br>
             <?php if ( $d->Buyer->RegistrationAddress ) : ?>
-                <?php echo $d->Buyer->RegistrationAddress->Name ?> <br>
-                <?php echo $d->Buyer->RegistrationAddress->Street1 ?> <br>
+                <?php echo wple_esc_data( $d->Buyer->RegistrationAddress->Name ) ?> <br>
+                <?php echo wple_esc_data( $d->Buyer->RegistrationAddress->Street1 ) ?> <br>
                 <?php if ($d->Buyer->RegistrationAddress->Street2): ?>
-                <?php echo $d->Buyer->RegistrationAddress->Street2 ?> <br>
+                <?php echo wple_esc_data( $d->Buyer->RegistrationAddress->Street2 ) ?> <br>
                 <?php endif; ?>
-                <?php echo $d->Buyer->RegistrationAddress->PostalCode ?> 
-                <?php echo $d->Buyer->RegistrationAddress->CityName ?> <br>
-                <?php echo $d->Buyer->RegistrationAddress->CountryName ?> <br>
+                <?php echo wple_esc_data( $d->Buyer->RegistrationAddress->PostalCode ) ?> 
+                <?php echo wple_esc_data( $d->Buyer->RegistrationAddress->CityName ) ?> <br>
+                <?php echo wple_esc_data( $d->Buyer->RegistrationAddress->CountryName ) ?> <br>
             <?php else: ?>
                 No registration address provided.<br>
             <?php endif; ?>
             <br>
             <b>Payment method:</b><br>
-            <?php echo $d->Status->PaymentMethodUsed ?> <br>
+            <?php echo wple_esc_data( $d->Status->PaymentMethodUsed ) ?> <br>
             <br>
             
         </td></tr>
@@ -120,14 +120,14 @@
                 <?php echo __( 'Price', 'wp-lister-for-ebay' ) ?> 
             </th></tr>
             <tr><td width="20%">                      
-                <?php echo $wpl_transaction['quantity'] ?> 
+                <?php echo wple_esc_data( $wpl_transaction['quantity'] ) ?> 
             </td><td>
-                <?php echo $wpl_auction_item->auction_title ?>
+                <?php echo wple_esc_data( $wpl_auction_item->auction_title ) ?>
                 <?php if ( is_object( @$d->Variation ) ) : ?>
                     <?php foreach ($d->Variation->VariationSpecifics as $spec) : ?>
                         <br> -
-                        <?php echo $spec->Name ?>:
-                        <?php echo $spec->Value[0] ?>
+                        <?php echo wple_esc_data( $spec->Name ) ?>:
+                        <?php echo wple_esc_data( $spec->Value[0] ) ?>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </td><td>
@@ -135,7 +135,7 @@
             </td></tr>
         </table>
     <?php else: ?>
-        Item <b><?php echo $wpl_transaction['item_id'] ?></b> could not be found in WP-Lister.<br>
+        Item <b><?php echo wple_esc_data( $wpl_transaction['item_id'] ) ?></b> could not be found in WP-Lister.<br>
     <?php endif; ?>
     
     <?php if ( is_array( $wpl_transaction['history'] ) ) : ?>
@@ -160,7 +160,7 @@
                 </td><td width="12%">                      
                     <?php echo gmdate( 'H:i:s', $record->time ) ?> 
                 </td><td>
-                    <?php echo $record->msg ?> 
+                    <?php echo wp_kses_post( (string) $record->msg ) ?> 
                 </td><td>
                     <?php echo $record->success ? '<span style="color:darkgreen;">OK</span>' : '<span style="color:darkred;">FAILED</span>' ?> 
                 </td></tr>
@@ -171,7 +171,7 @@
 
         <?php if ( get_option('wplister_log_level') ) : ?>
             <h2>Debug data</h2>
-            <pre><?php print_r($wpl_transaction['history']) ?></pre>
+            <pre><?php echo wple_esc_data( $wpl_transaction['history'] ) ?></pre>
         <?php endif; ?>
 
     <?php endif; ?>

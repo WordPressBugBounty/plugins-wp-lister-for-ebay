@@ -92,6 +92,46 @@ function wple_get_license_key() {
 	return $api_key;
 }
 
+/**
+ * Escape plain data (titles, names, SKUs, buyer data, API answers) for output in HTML text or in a
+ * quoted attribute. Entities which are already in the value are kept, so nothing is escaped twice.
+ * For output only - never use it on values which are saved or sent to eBay.
+ *
+ * @param mixed $var
+ * @return string
+ */
+function wple_esc_data( $var ) {
+	if ( is_array( $var ) || is_object( $var ) ) $var = print_r( $var, true );
+	return htmlspecialchars( (string) $var, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false );
+}
+
+/**
+ * Text from a request, ready to be written to the log: control characters removed, length limited.
+ *
+ * @param mixed $var
+ * @param int   $max maximum length in bytes
+ * @return string
+ */
+function wple_log_excerpt( $var, $max = 10000 ) {
+	$text = is_scalar( $var ) || $var === null ? (string) $var : print_r( $var, true );
+	$text = preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text );
+	if ( strlen( $text ) <= $max ) return $text;
+	return preg_replace( '/[\xC0-\xFF][\x80-\xBF]*$/', '', substr( $text, 0, $max ) ) . ' [... ' . ( strlen( $text ) - $max ) . ' more bytes not logged]';
+}
+
+/**
+ * Escape HTML for a data-tip attribute. tipTip decodes the attribute and inserts it as HTML,
+ * so esc_attr() alone is not enough - only plain text formatting is kept.
+ * Escape data with wple_esc_data() before it is added to the tooltip text.
+ *
+ * @param string $html
+ * @return string
+ */
+function wple_esc_tip( $html ) {
+	$allowed = array_fill_keys( array( 'br', 'hr', 'b', 'strong', 'i', 'em', 'small', 'code', 'p', 'span', 'ul', 'ol', 'li' ), array() );
+	return htmlspecialchars( wp_kses( (string) $html, $allowed ), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+}
+
 // custom tooltips
 function wplister_tooltip( $desc ) {
 	if ( defined('WPLISTER_RESELLER_VERSION') ) {
@@ -433,14 +473,14 @@ function wple_do_background_revise_items( $id, $account_id = null, $reviseInvent
         $order = wc_get_order( $order_id );
 
         if ( $ec->isSuccess ) {
-            $order->add_order_note( sprintf(__( 'eBay inventory was updated successfully for <em>%s</em>.', 'wp-lister-for-ebay' ), $listing['auction_title'] ) );
+            $order->add_order_note( sprintf(__( 'eBay inventory was updated successfully for <em>%s</em>.', 'wp-lister-for-ebay' ), wple_esc_data( $listing['auction_title'] ) ) );
         } else {
             // isSuccess is false when WPLE fails to revise a listing because it had already been ended so check for the ended status first
             $listing = ListingsModel::getItem( $id );
 
             if ( $listing['status'] == 'ended' || $listing['status'] == 'sold' ) {
                 // No need to revise because the listing has already been ended
-                $order->add_order_note( sprintf(__( 'eBay listing has been marked as ended for <em>%s</em>.', 'wp-lister-for-ebay' ), $listing['auction_title'] ) );
+                $order->add_order_note( sprintf(__( 'eBay listing has been marked as ended for <em>%s</em>.', 'wp-lister-for-ebay' ), wple_esc_data( $listing['auction_title'] ) ) );
             } else {
                 WPLE()->logger->error('EC::lastResults:' . print_r($ec->lastResults,1) );
                 // set a max of 10 revision retries per order
@@ -449,7 +489,7 @@ function wple_do_background_revise_items( $id, $account_id = null, $reviseInvent
                 if ( ! $revision_retries ) $revision_retries = 0;
 
                 if ( $revision_retries <= 10 ) {
-                    $order->add_order_note( sprintf( __( 'There was a problem revising the inventory on eBay for <em>%s</em>! Revision will be retried in 5 minutes. Please check the database log and contact support.', 'wp-lister-for-ebay' ), $listing['auction_title'] ) );
+                    $order->add_order_note( sprintf( __( 'There was a problem revising the inventory on eBay for <em>%s</em>! Revision will be retried in 5 minutes. Please check the database log and contact support.', 'wp-lister-for-ebay' ), wple_esc_data( $listing['auction_title'] ) ) );
 
                     // Schedule a retry of the inventory sync in 5 minutes
                     as_schedule_single_action( time() + 300, 'wple_do_background_revise_items', array( $id, $account_id, true, $order_id, true ), 'WPLE' );
@@ -458,7 +498,7 @@ function wple_do_background_revise_items( $id, $account_id = null, $reviseInvent
                     $order->update_meta_data( '_wple_stock_revision_retries', $revision_retries );
                     $order->save_meta_data();
                 } else {
-                    $order->add_order_note( sprintf( __( 'There was a problem revising the inventory on eBay for <em>%s</em> and the revision retry limit has been reached. Please check the database log and contact support.', 'wp-lister-for-ebay' ), $listing['auction_title'] ) );
+                    $order->add_order_note( sprintf( __( 'There was a problem revising the inventory on eBay for <em>%s</em> and the revision retry limit has been reached. Please check the database log and contact support.', 'wp-lister-for-ebay' ), wple_esc_data( $listing['auction_title'] ) ) );
                 }
             }
         }
@@ -708,7 +748,7 @@ function wple_render_pro_select_option( $value, $display, $selected = false ) {
         $display .= ' (PRO)';
     }
     $selected_text = $selected ? 'selected' : '';
-    echo '<option value="'. $value .'" '. $selected_text .' '. $disabled_text .'>'. $display .'</option>';
+    echo '<option value="'. wple_esc_data( $value ) .'" '. $selected_text .' '. $disabled_text .'>'. wple_esc_data( $display ) .'</option>';
 }
 
 function wple_json_validate($json, $depth = 512, $flags = 0) {

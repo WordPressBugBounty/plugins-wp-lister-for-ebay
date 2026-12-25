@@ -1950,7 +1950,7 @@ class WPLE_UpgradeHelper {
 
 		// convert
 		$result = $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci', $table ) );
-		if ( $wpdb->last_error ) wple_show_message("Failed to convert table <i>$table</i> - MySQL said: <b>".$wpdb->last_error.'</b><br>SQL: <code>'.$wpdb->last_query.'</code>','error');
+		if ( $wpdb->last_error ) wple_show_message("Failed to convert table <i>$table</i> - MySQL said: <b>".wple_esc_data( $wpdb->last_error ).'</b><br>SQL: <code>'.wple_esc_data( $wpdb->last_query ).'</code>','error');
 
 		return $result;
 	}

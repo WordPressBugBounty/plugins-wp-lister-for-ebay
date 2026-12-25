@@ -383,7 +383,7 @@ class ProfilesPage extends WPL_Page {
         $result = $this->import_json( $uploaded_file );
 
         if ( $result ) {
-            wple_show_message( 'Profile "' . $result . '" was uploaded and restored successfully.');
+            wple_show_message( 'Profile "' . wple_esc_data( $result ) . '" was uploaded and restored successfully.');
         } else {
             wple_show_message( 'The uploaded file could not be imported. Please make sure you use a JSON backup file exported from this plugin.','warn');                
         }
@@ -556,7 +556,7 @@ class ProfilesPage extends WPL_Page {
 
 	            if ( is_wp_error( $result ) ) {
 		            // let the user know which image failed to upload if there was an error
-		            wple_show_message( $result->get_error_message(), 'error' );
+		            wple_show_message( wp_kses_post( $result->get_error_message() ), 'error' );
 		            return false;
 	            }
 
@@ -575,7 +575,7 @@ class ProfilesPage extends WPL_Page {
 
 			    if ( is_wp_error( $result ) ) {
 				    // let the user know which image failed to upload if there was an error
-				    wple_show_message( $result->get_error_message(), 'error' );
+				    wple_show_message( wp_kses_post( $result->get_error_message() ), 'error' );
 				    return false;
 			    }
 
@@ -669,7 +669,7 @@ class ProfilesPage extends WPL_Page {
         // Condition Descriptors
         $details['professional_grader'] = $this->getValueFromPost( 'professional_grader' );
         $details['grade'] = $this->getValueFromPost( 'grade' );
-        $details['certification_number'] = $this->getValueFromPost('certification_number' );
+        $details['certification_number'] = wp_unslash( $this->getValueFromPost( 'certification_number' ) );
 
 		if ( WPLE_IS_LITE_VERSION ) $specifics = array();
 			
@@ -704,7 +704,7 @@ class ProfilesPage extends WPL_Page {
 
 		// proper error handling
 		if ($result===false) {
-			$this->showMessage( "There was a problem saving your profile.<br>SQL:<pre>".$wpdb->last_query.'</pre>'.$wpdb->last_error, true );	
+			$this->showMessage( "There was a problem saving your profile.<br>SQL:<pre>".wple_esc_data( $wpdb->last_query ).'</pre>'.wple_esc_data( $wpdb->last_error ), true );	
 		} else {
 			$this->showMessage( __( 'Profile saved.', 'wp-lister-for-ebay' ) );
 
@@ -859,22 +859,22 @@ class ProfilesPage extends WPL_Page {
         if ( isset( $services[0]['ShippingCategory'] ) ):
             $lastShippingCategory = @$services[0]['ShippingCategory'];
         ?>
-		<optgroup label="<?php echo @$services[0]['ShippingCategory'] ?>">
+		<optgroup label="<?php echo wple_esc_data( @$services[0]['ShippingCategory'] ) ?>">
         <?php endif; ?>
 		
 		<?php foreach ($services as $service) : ?>
 			
 			<?php if ( $lastShippingCategory != $service['ShippingCategory'] ) : ?>
 			</optgroup>
-			<optgroup label="<?php echo $service['ShippingCategory'] ?>">
+			<optgroup label="<?php echo wple_esc_data( $service['ShippingCategory'] ) ?>">
 			<?php $lastShippingCategory = $service['ShippingCategory'] ?>
 			<?php endif; ?>
 
-			<option value="<?php echo $service['service_name'] ?>" 
+			<option value="<?php echo wple_esc_data( $service['service_name'] ) ?>" 
 				<?php if ( isset($selected_service['service_name']) && $selected_service['service_name'] == $service['service_name'] ) : ?>
 					selected="selected"
 				<?php endif; ?>
-				><?php echo $service['service_description'] ?></option>
+				><?php echo wple_esc_data( $service['service_description'] ) ?></option>
 		<?php endforeach; ?>
 		</optgroup>
 

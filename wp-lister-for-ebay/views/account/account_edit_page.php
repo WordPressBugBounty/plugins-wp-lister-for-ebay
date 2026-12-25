@@ -24,7 +24,7 @@
 	<div id="titlediv" style="margin-top:10px; margin-bottom:5px; width:60%">
 		<div id="titlewrap">1
 			<label class="hide-if-no-js" style="visibility: hidden; " id="title-prompt-text" for="title">Enter title here</label>
-			<input type="text" name="wplister_title" size="30" tabindex="1" value="<?php echo $wpl_account->title; ?>" id="title" autocomplete="off">
+			<input type="text" name="wplister_title" size="30" tabindex="1" value="<?php echo wple_esc_data( $wpl_account->title ); ?>" id="title" autocomplete="off">
 		</div>
 	</div>
 	-->
@@ -51,7 +51,7 @@
 							<div id="titlediv" style="margin-bottom:5px;">
 								<div id="titlewrap">
 									<label for="title" class="text_label"><?php echo __( 'Account Title', 'wp-lister-for-ebay' ); ?></label>
-									<input type="text" name="wplister_title" size="30" value="<?php echo $wpl_account->title; ?>" id="title" autocomplete="off" style="width:65%;">
+									<input type="text" name="wplister_title" size="30" value="<?php echo wple_esc_data( $wpl_account->title ); ?>" id="title" autocomplete="off" style="width:65%;">
 								</div>
 							</div>
 
@@ -62,11 +62,11 @@
 							<select id="wpl-site_id" name="wplister_site_id" class=" required-entry select">
 								<option value="">-- <?php echo __( 'Please select', 'wp-lister-for-ebay' ); ?> --</option>
 								<?php foreach ($wpl_ebay_sites as $site_id => $site_title) : ?>
-									<option value="<?php echo $site_id ?>" 
+									<option value="<?php echo wple_esc_data( $site_id ) ?>" 
 										<?php if ( $wpl_account->site_id == $site_id ) : ?>
 											selected="selected"
 										<?php endif; ?>
-										><?php echo $site_title ?></option>
+										><?php echo wple_esc_data( $site_title ) ?></option>
 								<?php endforeach; ?>
 							</select>
 	
@@ -83,7 +83,7 @@
 								<?php echo __( 'PayPal Account', 'wp-lister-for-ebay' ); ?>
                                 <?php wplister_tooltip(__('To use PayPal you need to enter your PayPal address.', 'wp-lister-for-ebay')) ?>
 							</label>
-							<input type="text" name="wplister_paypal_email" id="wpl-paypal_email" value="<?php echo $wpl_account->paypal_email ?>" class="text_input" />
+							<input type="text" name="wplister_paypal_email" id="wpl-paypal_email" value="<?php echo wple_esc_data( $wpl_account->paypal_email ) ?>" class="text_input" />
 	
 			                <?php if ( WPL_Setup::isV2() ) : ?>
 							<label for="wpl-oosc_mode" class="text_label">
@@ -130,7 +130,7 @@
 						<div class="inside">
 
 							<?php
-								echo "<pre>";print_r($wpl_account->user_details);echo"</pre>";
+								echo "<pre>";echo wple_esc_data( $wpl_account->user_details );echo"</pre>";
 							?>
 	
 						</div>
@@ -151,7 +151,7 @@
 
 
 	<?php if ( get_option('wplister_log_level') > 6 ): ?>
-	<!-- <pre><?php print_r($wpl_account); ?></pre> -->
+	<!-- <pre><?php echo wple_esc_data( $wpl_account ); ?></pre> -->
 	<?php endif; ?>
 
 

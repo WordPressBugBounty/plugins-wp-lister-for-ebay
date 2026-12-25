@@ -91,14 +91,14 @@
 									<?php if ( isset($history['previous_ids']) ): ?>
 										<p>
 											<?php _e( 'Current item ID', 'wp-lister-for-ebay' ) ?>: <br>
-											<?php echo $wpl_item['ebay_id'] ?>
+											<?php echo wple_esc_data( $wpl_item['ebay_id'] ) ?>
 										</p>
 										<p>
 											<?php _e( 'Previous item IDs', 'wp-lister-for-ebay' ) ?>:<br>
 											<?php 
 												if ( is_array($history['previous_ids']) )
 												foreach ($history['previous_ids'] as $prev_id ) {
-													echo "$prev_id <br>";
+													echo wple_esc_data( $prev_id ) . ' <br>';
 												}
 											?>
 										</p>
@@ -111,9 +111,9 @@
 									<div id="publishing-action">
                                         <?php wp_nonce_field( 'wplister_save_listing' ); ?>
 										<input type="hidden" name="action" value="wple_save_listing" />
-										<input type="hidden" name="wpl_e2e_listing_id" value="<?php echo $wpl_item['id']; ?>" />
-										<input type="hidden" name="auction" value="<?php echo $wpl_item['id']; ?>" />
-										<input type="hidden" name="wpl_e2e_status" value="<?php echo $wpl_item['status']; ?>" >
+										<input type="hidden" name="wpl_e2e_listing_id" value="<?php echo wple_esc_data( $wpl_item['id'] ); ?>" />
+										<input type="hidden" name="auction" value="<?php echo wple_esc_data( $wpl_item['id'] ); ?>" />
+										<input type="hidden" name="wpl_e2e_status" value="<?php echo wple_esc_data( $wpl_item['status'] ); ?>" >
 										<input type="submit" value="<?php echo __( 'Update', 'wp-lister-for-ebay' ); ?>" id="publish" class="button-primary" name="save">
 									</div>
 									<div class="clear"></div>
@@ -135,8 +135,8 @@
 									$checked  = ( $wpl_item['template'] == $tpl_path ) ? 'checked="checked"' : '';
 								?>
 
-								<input type="radio" value="<?php echo $tpl_path ?>" id="template-<?php echo basename($tpl_path) ?>" name="wpl_e2e_template" class="post-format" <?php echo $checked ?> > 
-								<label for="template-<?php echo basename($tpl_path) ?>"><?php echo $tpl_name ?></label><br>
+								<input type="radio" value="<?php echo wple_esc_data( $tpl_path ) ?>" id="template-<?php echo wple_esc_data( basename($tpl_path) ) ?>" name="wpl_e2e_template" class="post-format" <?php echo $checked ?> > 
+								<label for="template-<?php echo wple_esc_data( basename($tpl_path) ) ?>"><?php echo wple_esc_data( $tpl_name ) ?></label><br>
 
 							<?php endforeach; ?>							
 						</div>
@@ -153,14 +153,14 @@
 									$disabled   = $account->active ? '' : 'disabled="disabled"';
 								?>
 
-								<input type="radio" value="<?php echo $account_id ?>" id="account-<?php echo $account_id ?>" name="wpl_e2e_account_id" class="post-format" <?php echo $checked ?> <?php echo $disabled ?> > 
-								<label for="account-<?php echo $account_id ?>"><?php echo $account->title ?></label><br>
+								<input type="radio" value="<?php echo wple_esc_data( $account_id ) ?>" id="account-<?php echo wple_esc_data( $account_id ) ?>" name="wpl_e2e_account_id" class="post-format" <?php echo $checked ?> <?php echo $disabled ?> > 
+								<label for="account-<?php echo wple_esc_data( $account_id ) ?>"><?php echo wple_esc_data( $account->title ) ?></label><br>
 
 							<?php endforeach; ?>							
 						</div>
 					</div>
 					<?php else : ?>							
-						<input type="hidden" name="wpl_e2e_account_id" value="<?php echo $wpl_item['account_id']; ?>" />
+						<input type="hidden" name="wpl_e2e_account_id" value="<?php echo wple_esc_data( $wpl_item['account_id'] ); ?>" />
 					<?php endif; ?>							
 
 					<!---->
@@ -194,17 +194,17 @@
 							<div id="titlediv" style="margin-bottom:5px;">
 								<div id="titlewrap">
 									<label for="wpl-text-auction_title" class="text_label"><?php echo __( 'Title', 'wp-lister-for-ebay' ); ?>:</label>
-									<input type="text" name="wpl_e2e_auction_title" size="30" value="<?php echo $wpl_item['auction_title']; ?>" id="title" autocomplete="off" style="width:65%;">
+									<input type="text" name="wpl_e2e_auction_title" size="30" value="<?php echo wple_esc_data( $wpl_item['auction_title'] ); ?>" id="title" autocomplete="off" style="width:65%;">
 								</div>
 							</div>
 
 							<label for="wpl-text-price" class="text_label"><?php echo __( 'Price / Start price', 'wp-lister-for-ebay' ); ?>:</label>
-							<input type="text" name="wpl_e2e_price" id="wpl-text-price" value="<?php echo $wpl_item['price']; ?>" class="text_input" />
+							<input type="text" name="wpl_e2e_price" id="wpl-text-price" value="<?php echo wple_esc_data( $wpl_item['price'] ); ?>" class="text_input" />
 							<p class="desc" style="display: block;"><?php echo __( 'This will have no effect on product variations.', 'wp-lister-for-ebay' ); ?></p>
 							<!br class="clear" />
 
 							<label for="wpl-text-quantity" class="text_label"><?php echo __( 'Quantity', 'wp-lister-for-ebay' ); ?>:</label>
-							<input type="text" name="wpl_e2e_quantity" id="wpl-text-quantity" value="<?php echo $wpl_item['quantity']; ?>" class="text_input" />
+							<input type="text" name="wpl_e2e_quantity" id="wpl-text-quantity" value="<?php echo wple_esc_data( $wpl_item['quantity'] ); ?>" class="text_input" />
 							<p class="desc" style="display: block;"><?php echo __( 'This will have no effect on product variations.', 'wp-lister-for-ebay' ); ?></p>
 							<!br class="clear" />
 
@@ -240,11 +240,11 @@
 							</p>
 
 							<label for="wpl-text-quantity_sold" class="text_label"><?php echo __( 'Items sold', 'wp-lister-for-ebay' ); ?>:</label>
-							<input type="text" name="wpl_e2e_quantity_sold" size="30" value="<?php echo $wpl_item['quantity_sold']; ?>" class="text_input" />
+							<input type="text" name="wpl_e2e_quantity_sold" size="30" value="<?php echo wple_esc_data( $wpl_item['quantity_sold'] ); ?>" class="text_input" />
 							<br class="clear" />
 
 							<label for="wpl-text-ebay_id" class="text_label"><?php echo __( 'eBay Item ID', 'wp-lister-for-ebay' ); ?>:</label>
-							<input type="text" name="wpl_e2e_ebay_id" size="30" value="<?php echo $wpl_item['ebay_id']; ?>" class="text_input" />
+							<input type="text" name="wpl_e2e_ebay_id" size="30" value="<?php echo wple_esc_data( $wpl_item['ebay_id'] ); ?>" class="text_input" />
 							<br class="clear" />
 
 							<label for="wpl-text-listing_status" class="text_label"><?php echo __( 'Listing status', 'wp-lister-for-ebay' ); ?>:</label>
@@ -269,11 +269,11 @@
 							</p>
 
 							<label for="wpl-text-post_id" class="text_label"><?php echo __( 'Product ID', 'wp-lister-for-ebay' ); ?>:</label>
-							<input type="text" name="wpl_e2e_post_id" size="30" value="<?php echo $wpl_item['post_id']; ?>" class="text_input" />
+							<input type="text" name="wpl_e2e_post_id" size="30" value="<?php echo wple_esc_data( $wpl_item['post_id'] ); ?>" class="text_input" />
 							<br class="clear" />
 
 							<label for="wpl-text-site_id" class="text_label"><?php echo __( 'Site ID', 'wp-lister-for-ebay' ); ?>:</label>
-							<input type="text" name="wpl_e2e_site_id" size="30" value="<?php echo $wpl_item['site_id']; ?>" class="text_input" />
+							<input type="text" name="wpl_e2e_site_id" size="30" value="<?php echo wple_esc_data( $wpl_item['site_id'] ); ?>" class="text_input" />
 							<br class="clear" />
 
 							<label for="wpl-enable_dev_mode" class="text_label"><?php echo __( 'Update advanced settings', 'wp-lister-for-ebay' ); ?>:</label>
@@ -296,7 +296,7 @@
 
 							<pre><?php
 									$variations_data = maybe_unserialize( $wpl_item['variations'] );
-									print_r($variations_data);
+									echo wple_esc_data( $variations_data );
 							?></pre>
 
 						</div>
@@ -313,17 +313,17 @@
 								$eps_data = maybe_unserialize( $wpl_item['eps'] );
 								if ( is_array($eps_data) ) {
 									foreach ( $eps_data as $img ) {
-										echo 'Local URL: <a href="'.$img->local_url.'" target="_blank">'.$img->local_url.'</a><br>';
-										echo 'Remote URL: <a href="'.$img->remote_url.'" target="_blank">'.$img->remote_url.'</a><br>';
+										echo 'Local URL: <a href="'.esc_url( $img->local_url ).'" target="_blank">'.wple_esc_data( $img->local_url ).'</a><br>';
+										echo 'Remote URL: <a href="'.esc_url( $img->remote_url ).'" target="_blank">'.wple_esc_data( $img->remote_url ).'</a><br>';
 										echo 'Uploaded: '.gmdate('Y-m-d',$img->uploaded_date).' ('.human_time_diff( $img->uploaded_date ).' ago)<br>';
-										echo 'Use by: '.$img->use_by_date.'<br><hr>';
+										echo 'Use by: '.wple_esc_data( $img->use_by_date ).'<br><hr>';
 									}
 								}
 							?>
 							<!--
 							<pre><?php
 									$eps_data = maybe_unserialize( $wpl_item['eps'] );
-									print_r($eps_data);
+									echo wple_esc_data( $eps_data );
 							?></pre>
 							-->
 
@@ -349,18 +349,18 @@
 	<?php if ( isset($_GET['debug']) || ( get_option('wplister_log_level') > 6 ) ): ?>
 		<pre><?php #print_r($wpl_int_shipping_options); ?></pre>
 		<h2>Profile Data</h2>
-		<pre><?php print_r(maybe_unserialize( $wpl_item['profile_data'] ) ); ?></pre>
+		<pre><?php echo wple_esc_data( maybe_unserialize( $wpl_item['profile_data'] ) ); ?></pre>
 		<h2>Item Details</h2>
-		<pre><?php print_r(maybe_unserialize( $wpl_item['details'] ) ); ?></pre>
+		<pre><?php echo wple_esc_data( maybe_unserialize( $wpl_item['details'] ) ); ?></pre>
 		<h2>Item</h2>
-		<pre><?php print_r($wpl_item); ?></pre>
+		<pre><?php echo wple_esc_data( $wpl_item ); ?></pre>
 		<h2>Variations</h2>
 		<pre><?php 
 			$details = maybe_unserialize( $wpl_item['details'] ); 
 			if ( is_array( $details->Variations->Variation ) )
 			foreach ($details->Variations->Variation as $var) {
 				// echo "<pre>";print_r($var);echo"</pre>";#die(); 	
-				echo $var->SKU . ' - ' . $var->Quantity . '<br>';
+				echo wple_esc_data( $var->SKU . ' - ' . $var->Quantity ) . '<br>';
 			} 
 		?></pre>
 	<?php endif; ?>

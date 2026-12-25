@@ -55,28 +55,33 @@ class NetworkAdminPage extends WPL_Page {
 
 		// handle activate action
 		if ( $this->requestAction() == 'activate' ) {
+			check_admin_referer( 'wplister_network_site_action' );
 			$blog_id = intval($_REQUEST['site']);
 			$this->enableOnBlog( $blog_id );
 			$this->showMessage( __( 'WP-Lister was activated on the selected sites.', 'wp-lister-for-ebay' ) );
 		}
 		// handle deactivate action
 		if ( $this->requestAction() == 'deactivate' ) {
+			check_admin_referer( 'wplister_network_site_action' );
 			$blog_id = intval($_REQUEST['site']);
 			$this->disableOnBlog( $blog_id );
 			$this->showMessage( __( 'WP-Lister was deactivated on the selected sites.', 'wp-lister-for-ebay' ) );
 		}
 		// handle reinstall action
 		if ( $this->requestAction() == 'reinstall' ) {
+			check_admin_referer( 'wplister_network_site_action' );
 			$this->reinstallOnBlog( intval($_REQUEST['site']) );
 			$this->showMessage( __( 'WP-Lister was installed from scratch on the selected sites.', 'wp-lister-for-ebay' ) );
 		}
 		// handle install action
 		if ( $this->requestAction() == 'install' ) {
+			check_admin_referer( 'wplister_network_site_action' );
 			$this->installOnBlog( intval($_REQUEST['site']) );
 			$this->showMessage( __( 'WP-Lister was installed on the selected sites.', 'wp-lister-for-ebay' ) );
 		}
 		// handle uninstall action
 		if ( $this->requestAction() == 'uninstall' ) {
+			check_admin_referer( 'wplister_network_site_action' );
 			$this->uninstallOnBlog( intval($_REQUEST['site']) );
 			$this->showMessage( __( 'WP-Lister was uninstalled on the selected sites.', 'wp-lister-for-ebay' ) );
 		}

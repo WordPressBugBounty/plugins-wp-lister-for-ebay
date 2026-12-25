@@ -65,7 +65,7 @@ class WpLister_Product_MetaBox {
             wp_enqueue_script( 'tagify' );
 
 		    if ( !wp_script_is( 'wple_gpsr', 'registered' ) ) {
-			    wp_register_script( 'wple_gpsr', WPLE_PLUGIN_URL .'js/classes/GPSR.js' );
+			    wp_register_script( 'wple_gpsr', WPLE_PLUGIN_URL .'js/classes/GPSR.js', array(), WPLE_PLUGIN_VERSION );
 		    }
 		    wp_enqueue_script( 'wple_gpsr' );
 
@@ -448,7 +448,7 @@ class WpLister_Product_MetaBox {
             <?php wplister_tooltip( __( 'Set the EPID for this product, if applicable.', 'wp-lister-for-ebay' ) ); ?></span>
 
 		 	<input type="text" class="long" name="wpl_ebay_epid" id="wpl_ebay_epid"
-		 		   value="<?php echo get_post_meta( $post->ID, '_ebay_epid', true ) ?>"
+		 		   value="<?php echo wple_esc_data( get_post_meta( $post->ID, '_ebay_epid', true ) ) ?>"
 		 		   placeholder="<?php _e( 'Enter an eBay Product ID (EPID) or click the search icon on the right.', 'wp-lister-for-ebay' ) ?>">
 			<?php echo $match_btn ?>
 		</p>
@@ -458,7 +458,7 @@ class WpLister_Product_MetaBox {
             <?php wplister_tooltip( __('As of 2015, eBay requires product identifiers (UPC or EAN) in selected categories.<br><br>If your products do have neither UPCs nor EANs, leave this empty and enable the "Missing Product Identifiers" option on the advanced settings page.', 'wp-lister-for-ebay' ) ); ?></span>
 
             <input type="text" class="short" name="wpl_ebay_upc" id="wpl_ebay_upc"
-                   value="<?php echo get_post_meta( $post->ID, '_ebay_upc', true ) ?>"
+                   value="<?php echo wple_esc_data( get_post_meta( $post->ID, '_ebay_upc', true ) ) ?>"
                    placeholder="<?php _e( 'Enter the UPC, if applicable.', 'wp-lister-for-ebay' ) ?>">
 
             <select id="select_attrib_upc" class="select_attrib" data-for="wpl_ebay_upc" style="float: right;">
@@ -479,7 +479,7 @@ class WpLister_Product_MetaBox {
             <?php wplister_tooltip( __('As of 2015, eBay requires product identifiers (UPC or EAN) in selected categories.<br><br>If your products do have neither UPCs nor EANs, leave this empty and enable the "Missing Product Identifiers" option on the advanced settings page.', 'wp-lister-for-ebay' ) ); ?></span>
 
             <input type="text" class="short" name="wpl_ebay_ean" id="wpl_ebay_ean"
-                   value="<?php echo get_post_meta( $post->ID, '_ebay_ean', true ) ?>"
+                   value="<?php echo wple_esc_data( get_post_meta( $post->ID, '_ebay_ean', true ) ) ?>"
                    placeholder="<?php _e( 'Enter the EAN, if applicable.', 'wp-lister-for-ebay' ) ?>">
 
             <select id="select_attrib_ean" class="select_attrib" data-for="wpl_ebay_ean" style="float: right;">
@@ -502,7 +502,7 @@ class WpLister_Product_MetaBox {
             <?php wplister_tooltip( __('As of 2015, eBay requires product identifiers (UPC, EAN, MPN or ISBN) in selected categories.<br><br>If your product does not have an ISBN, leave this empty.', 'wp-lister-for-ebay' ) ); ?></span>
 
             <input type="text" class="short" name="wpl_ebay_isbn" id="wpl_ebay_isbn"
-                   value="<?php echo get_post_meta( $post->ID, '_ebay_isbn', true ) ?>"
+                   value="<?php echo wple_esc_data( get_post_meta( $post->ID, '_ebay_isbn', true ) ) ?>"
                    placeholder="<?php _e( 'Enter the ISBN, if applicable.', 'wp-lister-for-ebay' ) ?>">
 
             <select id="select_attrib_isbn" class="select_attrib" data-for="wpl_ebay_isbn" style="float: right;">
@@ -523,7 +523,7 @@ class WpLister_Product_MetaBox {
             <?php wplister_tooltip( __('As of 2015, eBay requires product identifiers (UPC, EAN or Brand/MPN) in selected categories.<br><br>If your product does not have an MPN, leave this empty.', 'wp-lister-for-ebay' ) ); ?></span>
 
             <input type="text" class="short" name="wpl_ebay_mpn" id="wpl_ebay_mpn"
-                   value="<?php echo get_post_meta( $post->ID, '_ebay_mpn', true ) ?>"
+                   value="<?php echo wple_esc_data( get_post_meta( $post->ID, '_ebay_mpn', true ) ) ?>"
                    placeholder="<?php _e( 'Enter the MPN, if applicable.', 'wp-lister-for-ebay' ) ?>">
 
             <select id="select_attrib_mpn" class="select_attrib" data-for="wpl_ebay_mpn" style="float: right;">
@@ -546,7 +546,7 @@ class WpLister_Product_MetaBox {
             <?php wplister_tooltip( __('As of 2015, eBay requires product identifiers (UPC, EAN or Brand/MPN) in selected categories.<br><br>If your product has an MPN, you need to enter both brand and MPN.', 'wp-lister-for-ebay' ) ); ?></span>
 
             <input type="text" class="short" name="wpl_ebay_brand" id="wpl_ebay_brand"
-                   value="<?php echo get_post_meta( $post->ID, '_ebay_brand', true ) ?>"
+                   value="<?php echo wple_esc_data( get_post_meta( $post->ID, '_ebay_brand', true ) ) ?>"
                    placeholder="<?php _e( 'Enter the brand, if applicable.', 'wp-lister-for-ebay' ) ?>">
 
             <select id="select_attrib_brand" class="select_attrib" data-for="wpl_ebay_brand" style="float: right;">
@@ -1003,9 +1003,9 @@ class WpLister_Product_MetaBox {
 
 		<div style="position:relative; margin: 0 5px;">
 			<label for="wpl-text-ebay_category_1_name" class="text_label"><?php echo __( 'Primary eBay category', 'wp-lister-for-ebay' ); ?></label>
-			<input type="hidden" name="wpl_ebay_category_1_id" id="ebay_category_id_1" value="<?php echo $ebay_category_1_id ?>" class="" />
-			<input type="hidden" name="wpl_ebay_item_specifics_category_id" id="ebay_item_specifics_category_id" value="<?php echo $item_specs_category_id; ?>" class="" />
-			<span  id="ebay_category_name_1" class="text_input" style="width:45%;float:left;line-height:3em;"><?php echo $ebay_category_1_name ?></span>
+			<input type="hidden" name="wpl_ebay_category_1_id" id="ebay_category_id_1" value="<?php echo wple_esc_data( $ebay_category_1_id ) ?>" class="" />
+			<input type="hidden" name="wpl_ebay_item_specifics_category_id" id="ebay_item_specifics_category_id" value="<?php echo wple_esc_data( $item_specs_category_id ); ?>" class="" />
+			<span  id="ebay_category_name_1" class="text_input" style="width:45%;float:left;line-height:3em;"><?php echo wp_kses_post( $ebay_category_1_name ?? '' ) ?></span>
 			<div class="category_row_actions">
 				<input type="button" value="<?php echo __( 'select', 'wp-lister-for-ebay' ); ?>" class="button btn_select_ebay_category" onclick="">
 				<input type="button" value="<?php echo __( 'remove', 'wp-lister-for-ebay' ); ?>" class="button btn_remove_ebay_category" onclick="">
@@ -1014,8 +1014,8 @@ class WpLister_Product_MetaBox {
 		<br style="clear:both" />
 		<div style="position:relative; margin: 0 5px;">
 			<label for="wpl-text-ebay_category_2_name" class="text_label"><?php echo __( 'Secondary eBay category', 'wp-lister-for-ebay' ); ?></label>
-			<input type="hidden" name="wpl_ebay_category_2_id" id="ebay_category_id_2" value="<?php echo $ebay_category_2_id ?>" class="" />
-			<span  id="ebay_category_name_2" class="text_input" style="width:45%;float:left;line-height:3em;"><?php echo $ebay_category_2_name ?></span>
+			<input type="hidden" name="wpl_ebay_category_2_id" id="ebay_category_id_2" value="<?php echo wple_esc_data( $ebay_category_2_id ) ?>" class="" />
+			<span  id="ebay_category_name_2" class="text_input" style="width:45%;float:left;line-height:3em;"><?php echo wp_kses_post( $ebay_category_2_name ?? '' ) ?></span>
 			<div class="category_row_actions">
 				<input type="button" value="<?php echo __( 'select', 'wp-lister-for-ebay' ); ?>" class="button btn_select_ebay_category" onclick="">
 				<input type="button" value="<?php echo __( 'remove', 'wp-lister-for-ebay' ); ?>" class="button btn_remove_ebay_category" onclick="">
@@ -1031,8 +1031,8 @@ class WpLister_Product_MetaBox {
             	<?php wplister_tooltip(__('<b>Store category</b><br>A custom category that the seller created in their eBay Store.<br><br>
             							eBay Stores sellers can create up to three levels of custom categories for their stores. Items can only be listed in root categories, or categories that have no child categories (subcategories).', 'wp-lister-for-ebay') ) ?>
 			</label>
-			<input type="hidden" name="wpl_ebay_store_category_1_id" id="store_category_id_1" value="<?php echo $store_category_1_id; ?>" class="" />
-			<span  id="store_category_name_1" class="text_input" style="width:45%;float:left;line-height:3em;"><?php echo $store_category_1_name; ?></span>
+			<input type="hidden" name="wpl_ebay_store_category_1_id" id="store_category_id_1" value="<?php echo wple_esc_data( $store_category_1_id ); ?>" class="" />
+			<span  id="store_category_name_1" class="text_input" style="width:45%;float:left;line-height:3em;"><?php echo wp_kses_post( $store_category_1_name ?? '' ); ?></span>
 			<div class="category_row_actions">
 				<input type="button" value="<?php echo __( 'select', 'wp-lister-for-ebay' ); ?>" class="button btn_select_store_category" onclick="">
 				<input type="button" value="<?php echo __( 'remove', 'wp-lister-for-ebay' ); ?>" class="button btn_remove_store_category" onclick="">
@@ -1045,8 +1045,8 @@ class WpLister_Product_MetaBox {
             	<?php wplister_tooltip(__('<b>Store category</b><br>A custom category that the seller created in their eBay Store.<br><br>
             							eBay Stores sellers can create up to three levels of custom categories for their stores. Items can only be listed in root categories, or categories that have no child categories (subcategories).', 'wp-lister-for-ebay')) ?>
 			</label>
-			<input type="hidden" name="wpl_ebay_store_category_2_id" id="store_category_id_2" value="<?php echo $store_category_2_id; ?>" class="" />
-			<span  id="store_category_name_2" class="text_input" style="width:45%;float:left;line-height:3em;"><?php echo $store_category_2_name; ?></span>
+			<input type="hidden" name="wpl_ebay_store_category_2_id" id="store_category_id_2" value="<?php echo wple_esc_data( $store_category_2_id ); ?>" class="" />
+			<span  id="store_category_name_2" class="text_input" style="width:45%;float:left;line-height:3em;"><?php echo wp_kses_post( $store_category_2_name ?? '' ); ?></span>
 			<div class="category_row_actions">
 				<input type="button" value="<?php echo __( 'select', 'wp-lister-for-ebay' ); ?>" class="button btn_select_store_category" onclick="">
 				<input type="button" value="<?php echo __( 'remove', 'wp-lister-for-ebay' ); ?>" class="button btn_remove_store_category" onclick="">
@@ -1103,8 +1103,8 @@ class WpLister_Product_MetaBox {
 
 		<script type="text/javascript">
 
-			var wpl_site_id    = '<?php echo $wpl_site_id ?>';
-			var wpl_account_id = '<?php echo $wpl_account_id ?>';
+			var wpl_site_id    = '<?php echo intval( $wpl_site_id ) ?>';
+			var wpl_account_id = '<?php echo intval( $wpl_account_id ) ?>';
 			var wple_ajax_nonce = '<?php echo wp_create_nonce( 'wple_ajax_nonce' ); ?>';
 
 			/* recusive function to gather the full category path names */
@@ -1288,7 +1288,7 @@ class WpLister_Product_MetaBox {
 
 					<tr>
 						<?php foreach ($compatibility_names as $name) : ?>
-							<th><?php echo $name ?></th>
+							<th><?php echo wple_esc_data( $name ) ?></th>
 						<?php endforeach; ?>
 						<th><?php echo 'Notes' ?></th>
 					</tr>
@@ -1298,11 +1298,11 @@ class WpLister_Product_MetaBox {
 						<tr>
 							<?php foreach ($compatibility_names as $name) : ?>
 
-								<td><?php echo $comp->applications[ $name ]->value ?></td>
+								<td><?php echo wple_esc_data( $comp->applications[ $name ]->value ) ?></td>
 
 							<?php endforeach; ?>
 
-							<td><?php echo $comp->notes ?></td>
+							<td><?php echo wple_esc_data( $comp->notes ) ?></td>
 
 						</tr>
 
@@ -1534,11 +1534,11 @@ class WpLister_Product_MetaBox {
 
 		// let the user know which category the available item specifics are based on
 		if ( $profile && isset( $profile['details']['ebay_category_1_id'] ) ) {
-			$profile_link = '<a href="admin.php?page=wplister-profiles&action=edit&profile='.$profile['profile_id'].'" target="_blank">'.$profile['profile_name'].'</a>';
-			echo '<small>These options are based on the selected profile <b>'.$profile_link.'</b> and its primary eBay category <b>'.$profile['details']['ebay_category_1_name'].'</b>.</small>';
+			$profile_link = '<a href="admin.php?page=wplister-profiles&action=edit&profile='.$profile['profile_id'].'" target="_blank">'.wple_esc_data( $profile['profile_name'] ).'</a>';
+			echo '<small>These options are based on the selected profile <b>'.$profile_link.'</b> and its primary eBay category <b>'.wp_kses_post( (string) $profile['details']['ebay_category_1_name'] ).'</b>.</small>';
 		} elseif ( !empty( $primary_ebay_category ) && isset($categories_map_ebay) ) {
 			$category_path = EbayCategoriesModel::getFullEbayCategoryName( $primary_ebay_category, $wpl_site_id );
-			echo '<small>Item specifics are based on the eBay category <b>'.$category_path.'</b> according to your category settings.</small>';
+			echo '<small>Item specifics are based on the eBay category <b>'.wp_kses_post( (string) $category_path ).'</b> according to your category settings.</small>';
 		}
 
 		echo '</div>';
@@ -1715,7 +1715,7 @@ class WpLister_Product_MetaBox {
                     ?>
                     <input type="hidden" name="wpl_e2e_gpsr_energy_efficiency_image" id="wpl_gpsr_energy_efficiency_image" value="<?php echo esc_attr( $item_details['gpsr_energy_efficiency_image'] ?? '' ); ?>" class="regular-text" />
                     <input type="hidden" name="wpl_e2e_gpsr_energy_efficiency_image_eps" value="<?php echo esc_attr( $item_details['gpsr_energy_efficiency_image_eps'] ?? '' ); ?>" class="regular-text" />
-                    <image src="<?php echo $src; ?>" id="gpsr_energy_efficiency_image" height="80" class="photo gpsr-photo <?php echo !empty($item_details['gpsr_energy_efficiency_image']) ? '' : 'hidden'; ?> " />
+                    <image src="<?php echo esc_url( $src ); ?>" id="gpsr_energy_efficiency_image" height="80" class="photo gpsr-photo <?php echo !empty($item_details['gpsr_energy_efficiency_image']) ? '' : 'hidden'; ?> " />
                     <br/>
                     <a href="#" id="trash_gpsr_energy_efficiency_image" class="trash-image wple-delete-upload <?php echo !empty($item_details['gpsr_energy_efficiency_image']) ? '' : 'hidden'; ?>" data-target="gpsr_energy_efficiency_image"><?php esc_attr_e( 'Remove image', 'wp-lister-for-ebay' ); ?></a>
                     <a href="#" type='button' class="button wple-uploader" data-target="gpsr_energy_efficiency_image" id="wple_media_manager"><?php _e( 'Select a image', 'wp-lister-for-ebay' ); ?></a>
@@ -1753,7 +1753,7 @@ class WpLister_Product_MetaBox {
 			        ?>
                     <input type="hidden" name="wpl_e2e_gpsr_energy_efficiency_sheet_image" id="wpl_gpsr_energy_efficiency_sheet_image" value="<?php echo esc_attr( $item_details['gpsr_energy_efficiency_sheet_image'] ?? '' ); ?>" class="regular-text" />
                     <input type="hidden" name="wpl_e2e_gpsr_energy_efficiency_sheet_image_eps" value="<?php echo esc_attr( $item_details['gpsr_energy_efficiency_sheet_image_eps'] ?? '' ); ?>" class="regular-text" />
-                    <image src="<?php echo $src; ?>" id="gpsr_energy_efficiency_sheet_image" height="80" class="gpsr-photo photo <?php echo !empty($item_details['gpsr_energy_efficiency_sheet_image']) ? '' : 'hidden'; ?>" />
+                    <image src="<?php echo esc_url( $src ); ?>" id="gpsr_energy_efficiency_sheet_image" height="80" class="gpsr-photo photo <?php echo !empty($item_details['gpsr_energy_efficiency_sheet_image']) ? '' : 'hidden'; ?>" />
                     <br/>
                     <a href="#" id="trash_gpsr_energy_efficiency_sheet_image" class="trash-image wple-delete-upload <?php echo !empty($item_details['gpsr_energy_efficiency_sheet_image']) ? '' : 'hidden'; ?>" data-target="gpsr_energy_efficiency_sheet_image"><?php esc_attr_e( 'Remove image', 'wp-lister-for-ebay' ); ?></a>
                 </div>
@@ -1842,7 +1842,7 @@ class WpLister_Product_MetaBox {
                     <div class="wpl-address-box">
 			            <?php
 			            $wc_countries = new WC_Countries();
-			            echo $wc_countries->get_formatted_address([
+			            echo wp_kses_post( $wc_countries->get_formatted_address([
 				            'company'   => $product_manufacturer_company,
 				            'address_1' => $product_manufacturer_street1,
 				            'address_2' => $product_manufacturer_street2,
@@ -1851,8 +1851,8 @@ class WpLister_Product_MetaBox {
 				            'country'   => $product_manufacturer_country,
 				            'postcode'  => $product_manufacturer_postcode,
 				            'phone'     => $product_manufacturer_phone
-			            ]);
-			            echo '<br/>'. $product_manufacturer_phone;
+			            ]) );
+			            echo '<br/>'. wple_esc_data( $product_manufacturer_phone );
 			            ?>
                     </div>
                     <input type="hidden" name="wpl_e2e_gpsr_manufacturer_street1" value="<?php esc_attr_e( $product_manufacturer_street1 ); ?>" />
@@ -1884,7 +1884,7 @@ class WpLister_Product_MetaBox {
 	                    foreach ( $available_attributes as $attribute ):
 		                    $select_name = '[[attribute_'. $attribute->name .']]';
 		                    ?>
-                            <option <?php selected( $select_name, $item_details['gpsr_manufacturer'] ?? '' ); ?> value="<?php echo $select_name; ?>"><?php echo __('Attribute: ', 'wp-lister-for-ebay') . $attribute->name; ?></option>
+                            <option <?php selected( $select_name, $item_details['gpsr_manufacturer'] ?? '' ); ?> value="<?php echo wple_esc_data( $select_name ); ?>"><?php echo __('Attribute: ', 'wp-lister-for-ebay') . wple_esc_data( $attribute->name ); ?></option>
 	                    <?php endforeach; ?>
                     </optgroup>
                 </select>
@@ -1955,7 +1955,7 @@ class WpLister_Product_MetaBox {
                     <div class="wpl-address-box">
 				        <?php
 				        $wc_countries = new WC_Countries();
-				        echo $wc_countries->get_formatted_address([
+				        echo wp_kses_post( $wc_countries->get_formatted_address([
 					        'company'   => $person_company,
 					        'address_1' => $person_street1,
 					        'address_2' => $person_street2,
@@ -1964,8 +1964,8 @@ class WpLister_Product_MetaBox {
 					        'country'   => $person_country,
 					        'postcode'  => $person_postcode,
 					        'phone'     => $person_phone
-				        ]);
-				        echo '<br/>'. $person_phone;
+				        ]) );
+				        echo '<br/>'. wple_esc_data( $person_phone );
 				        ?>
                     </div>
                     <input type="hidden" name="wpl_e2e_gpsr_responsible_persons_1_street1" value="<?php esc_attr_e( $person_street1 ); ?>" />
@@ -2017,7 +2017,7 @@ class WpLister_Product_MetaBox {
 	                    foreach ( $available_attributes as $attribute ):
 		                    $select_name = '[[attribute_'. $attribute->name .']]';
 		                    ?>
-                            <option <?php selected( true, in_array( $select_name, $responsible_persons_array ) ); ?> value="<?php echo $select_name; ?>"><?php echo __('Attribute: ', 'wp-lister-for-ebay') . $attribute->name; ?></option>
+                            <option <?php selected( true, in_array( $select_name, $responsible_persons_array ) ); ?> value="<?php echo wple_esc_data( $select_name ); ?>"><?php echo __('Attribute: ', 'wp-lister-for-ebay') . wple_esc_data( $attribute->name ); ?></option>
 	                    <?php endforeach; ?>
                     </optgroup>
                 </select>
@@ -2226,7 +2226,7 @@ class WpLister_Product_MetaBox {
 
 
 		echo '<div class="ebay_shipping_options_wrapper">';
-		if ( isset($account) ) echo '<small>The options below are based on the selected account <b>'.$account->title.'</b> ('.$account->site_code.').</small>';
+		if ( isset($account) ) echo '<small>The options below are based on the selected account <b>'.wple_esc_data( $account->title ).'</b> ('.wple_esc_data( $account->site_code ).').</small>';
 		echo '<h4>'.  __( 'Domestic shipping', 'wp-lister-for-ebay' ) . '</h4>';
 		include( WPLE_PLUGIN_PATH . '/views/profile/edit_shipping_loc.php' );
 
@@ -2652,14 +2652,14 @@ class WpLister_Product_MetaBox {
                         <?php _e( 'UPC', 'wp-lister-for-ebay' ); ?>
                         <a class="tips" data-tip="eBay will require product identifiers (UPC/EAN) for variations in selected categories starting September 2015.<br><br>If your products do not have a UPC or EAN, leave this empty and enable the <i>Missing Product Identifiers</i> option on the advanced settings page." href="#">[?]</a>
                     </label>
-                    <input type="text" name="variable_ebay_upc[<?php echo $loop; ?>]" class="" value="<?php echo $_ebay_upc ?>" />
+                    <input type="text" name="variable_ebay_upc[<?php echo $loop; ?>]" class="" value="<?php echo wple_esc_data( $_ebay_upc ) ?>" />
                 </p>
                 <p class="form-row form-row-last">
                     <label>
                         <?php _e( 'EAN', 'wp-lister-for-ebay' ); ?>
                         <a class="tips" data-tip="eBay will require product identifiers (UPC/EAN) for variations in selected categories starting September 2015.<br><br>If your products do not have a UPC or EAN, leave this empty and enable the <i>Missing Product Identifiers</i> option on the advanced settings page." href="#">[?]</a>
                     </label>
-                    <input type="text" name="variable_ebay_ean[<?php echo $loop; ?>]" class="" value="<?php echo $_ebay_ean ?>" />
+                    <input type="text" name="variable_ebay_ean[<?php echo $loop; ?>]" class="" value="<?php echo wple_esc_data( $_ebay_ean ) ?>" />
                 </p>
             </div>
 
@@ -2670,14 +2670,14 @@ class WpLister_Product_MetaBox {
                         <?php _e( 'MPN', 'wp-lister-for-ebay' ); ?>
                         <a class="tips" data-tip="eBay will require product identifiers (UPC, EAN or Brand/MPN) for variations in selected categories starting September 2015.<br><br>If your products do not have an MPN, leave this empty." href="#">[?]</a>
                     </label>
-                    <input type="text" name="variable_ebay_mpn[<?php echo $loop; ?>]" class="" value="<?php echo $_ebay_mpn ?>" />
+                    <input type="text" name="variable_ebay_mpn[<?php echo $loop; ?>]" class="" value="<?php echo wple_esc_data( $_ebay_mpn ) ?>" />
                 </p>
                 <p class="form-row form-row-last">
                     <label>
                         <?php _e( 'ISBN', 'wp-lister-for-ebay' ); ?>
                         <a class="tips" data-tip="eBay will require product identifiers (UPC/EAN/MPN/ISBN) for variations in selected categories starting September 2015.<br><br>If your products do not have an ISBN, leave this empty." href="#">[?]</a>
                     </label>
-                    <input type="text" name="variable_ebay_isbn[<?php echo $loop; ?>]" class="" value="<?php echo $_ebay_isbn ?>" />
+                    <input type="text" name="variable_ebay_isbn[<?php echo $loop; ?>]" class="" value="<?php echo wple_esc_data( $_ebay_isbn ) ?>" />
                 </p>
             </div>
 	        <?php endif; ?>
@@ -2728,9 +2728,9 @@ class WpLister_Product_MetaBox {
             <div>
                 <p class="form-row form-row-full">
                     <label>
-                        <?php echo $field_label ?>
+                        <?php echo wple_esc_data( $field_label ) ?>
                     </label>
-                    <input type="text" name="variable_ebay_<?php echo $key; ?>[<?php echo $loop; ?>]" class="" value="<?php echo $current_value ?>" placeholder="" />
+                    <input type="text" name="variable_ebay_<?php echo wple_esc_data( $key ); ?>[<?php echo $loop; ?>]" class="" value="<?php echo wple_esc_data( $current_value ) ?>" placeholder="" />
                 </p>
             </div>
 

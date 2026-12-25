@@ -1497,9 +1497,9 @@ class ListingsModel extends WPL_Model {
 		} else {
 			WPLE()->logger->info("skipped item $id with status ".$item['status']);
 			WPLE()->logger->debug("allowed_statuses: ".print_r($allowed_statuses,1) );
-			$msg = sprintf( 'Skipped %s item "%s" as its listing status is neither %s', $item['status'], $item['auction_title'], join( ' nor ', $allowed_statuses ) );
+			$msg = sprintf( 'Skipped %s item "%s" as its listing status is neither %s', $item['status'], wple_esc_data( $item['auction_title'] ), join( ' nor ', $allowed_statuses ) );
 			if ( sizeof($allowed_statuses) == 1 )
-				$msg = sprintf( 'Skipped %s item "%s" as its listing status is not %s', $item['status'], $item['auction_title'], join( ' or ', $allowed_statuses ) );
+				$msg = sprintf( 'Skipped %s item "%s" as its listing status is not %s', $item['status'], wple_esc_data( $item['auction_title'] ), join( ' or ', $allowed_statuses ) );
 
 
             wple_show_message( $msg, 'error' );
@@ -2157,7 +2157,7 @@ class ListingsModel extends WPL_Model {
 		// if ( $post->post_status != 'publish' ) {
 		if ( ! in_array( $post->post_status, get_option( 'wplister_allowed_product_status', array('publish','private') ) ) ) {
 			if ( isset( $_REQUEST['action'] ) && $_REQUEST['action'] == 'wpl_prepare_single_listing' ) {
-			    $msg = __( 'Skipped product with status', 'wp-lister-for-ebay' ) . ' <em>' . $post->post_status . '</em>: ' . $post_title;
+			    $msg = __( 'Skipped product with status', 'wp-lister-for-ebay' ) . ' <em>' . $post->post_status . '</em>: ' . wple_esc_data( $post_title );
 			    WPLE()->logger->info( $msg );
 				wple_show_message( $msg, 'warn' );
 			}
@@ -2176,7 +2176,7 @@ class ListingsModel extends WPL_Model {
 
 			// check if this product already exists in profile account
 			if ( WPLE_ListingQueryHelper::productExistsInAccount( $post_id, $profile['account_id'] ) ) {
-			    $msg = sprintf( __( '"%s" already exists in account %s and has been skipped.', 'wp-lister-for-ebay' ), ProductWrapper::getProductTitle( $post_id ), $profile['account_id'] );
+			    $msg = sprintf( __( '"%s" already exists in account %s and has been skipped.', 'wp-lister-for-ebay' ), wple_esc_data( ProductWrapper::getProductTitle( $post_id ) ), $profile['account_id'] );
 			    WPLE()->logger->info( $msg );
 				$this->warnings[] = $msg;
 				return false;
@@ -2231,7 +2231,7 @@ class ListingsModel extends WPL_Model {
 			WPLE()->logger->info( 'result: ' . print_r($result,1) );
 			WPLE()->logger->info( 'sql: '.$wpdb->last_query );
 			WPLE()->logger->info( $wpdb->last_error );
-			$this->errors[] = sprintf( __( 'Error: MySQL failed to create listing record for "%s" (%s) using profile %s. Please contact support and include this error message.', 'wp-lister-for-ebay' ), ProductWrapper::getProductTitle( $post_id ), $post_id, $profile['profile_id'] );
+			$this->errors[] = sprintf( __( 'Error: MySQL failed to create listing record for "%s" (%s) using profile %s. Please contact support and include this error message.', 'wp-lister-for-ebay' ), wple_esc_data( ProductWrapper::getProductTitle( $post_id ) ), $post_id, $profile['profile_id'] );
 			return false;
 		}
 
@@ -2254,7 +2254,7 @@ class ListingsModel extends WPL_Model {
 
 		$status = $item['status'];
 		if ( ! in_array( $status, array('ended','sold','archived') ) ) {
-			$this->errors[] = sprintf( "Item with status <i>%s</i> was skipped. Only ended and sold items can have their status reset to <i>prepared</i>", $status );
+			$this->errors[] = sprintf( "Item with status <i>%s</i> was skipped. Only ended and sold items can have their status reset to <i>prepared</i>", wple_esc_data( $status ) );
 			return false;
 		}
 

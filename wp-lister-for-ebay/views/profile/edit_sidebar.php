@@ -166,11 +166,11 @@
 							<select id="wpl-text-country" name="wpl_e2e_country" title="Country" class=" required-entry select">
 								<option value="">-- <?php echo __( 'Please select', 'wp-lister-for-ebay' ); ?> --</option>
 								<?php foreach ($wpl_countries as $country => $desc) : ?>
-									<option value="<?php echo $country ?>" 
+									<option value="<?php echo wple_esc_data( $country ) ?>" 
 										<?php if ( $item_details['country'] == $country ) : ?>
 											selected="selected"
 										<?php endif; ?>
-										><?php echo $desc ?></option>
+										><?php echo wple_esc_data( $desc ) ?></option>
 								<?php endforeach; ?>
 							</select>
 							<br class="clear" />
@@ -304,8 +304,8 @@
 									$checked  = ( isset($item_details['template'] ) && $item_details['template'] == $tpl_path ) ? 'checked="checked"' : '';
 								?>
 
-								<input type="radio" value="<?php echo $tpl_path ?>" id="template-<?php echo basename($tpl_path) ?>" name="wpl_e2e_template" class="post-format" <?php echo $checked ?> > 
-								<label for="template-<?php echo basename($tpl_path) ?>"><?php echo $tpl_name ?></label><br>
+								<input type="radio" value="<?php echo wple_esc_data( $tpl_path ) ?>" id="template-<?php echo wple_esc_data( basename($tpl_path) ) ?>" name="wpl_e2e_template" class="post-format" <?php echo $checked ?> > 
+								<label for="template-<?php echo wple_esc_data( basename($tpl_path) ) ?>"><?php echo wple_esc_data( $tpl_name ) ?></label><br>
 
 							<?php endforeach; ?>							
 						</div>
@@ -322,8 +322,8 @@
 									$disabled   = $account->active ? '' : 'disabled="disabled"';
 								?>
 
-								<input type="radio" value="<?php echo $account_id ?>" id="account-<?php echo $account_id ?>" name="wpl_e2e_account_id" class="post-format" <?php echo $checked ?> <?php echo $disabled ?> > 
-								<label for="account-<?php echo $account_id ?>"><?php echo $account->title ?></label><br>
+								<input type="radio" value="<?php echo wple_esc_data( $account_id ) ?>" id="account-<?php echo wple_esc_data( $account_id ) ?>" name="wpl_e2e_account_id" class="post-format" <?php echo $checked ?> <?php echo $disabled ?> > 
+								<label for="account-<?php echo wple_esc_data( $account_id ) ?>"><?php echo wple_esc_data( $account->title ) ?></label><br>
 
 							<?php endforeach; ?>							
 							<p><small><?php echo __( 'When you change the account, you need to save the profile before you make any changes.', 'wp-lister-for-ebay' ); ?></small></p>
@@ -453,7 +453,7 @@
 											<?php if ( isset($item_details['variation_image_attribute']) && $item_details['variation_image_attribute'] == $name ) : ?>
 												selected="selected"
 											<?php endif; ?>
-											><?php echo $label ?></option>
+											><?php echo wple_esc_data( $label ) ?></option>
 									<?php endforeach; ?>
 								<?php endif; ?>
 							</select>

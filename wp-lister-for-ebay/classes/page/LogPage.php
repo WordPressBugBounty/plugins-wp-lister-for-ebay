@@ -220,7 +220,7 @@ class LogPage extends WPL_Page {
 		// echo "<pre>";print_r($sql);echo"</pre>";#die();
 
 		$size = $wpdb->get_var( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- $sql is the $wpdb->prepare() result directly above.
-		if ( $wpdb->last_error ) echo 'Error in getTableSize(): '.$wpdb->last_error;
+		if ( $wpdb->last_error ) echo 'Error in getTableSize(): '.wple_esc_data( $wpdb->last_error );
 
 		return $size;
 	}
@@ -228,7 +228,7 @@ class LogPage extends WPL_Page {
 	public function deleteLogEntry( $id ) {
 		global $wpdb;
 		$wpdb->delete( $wpdb->prefix.'ebay_log',  array( 'id' => $id ) );
-		if ( $wpdb->last_error ) echo 'Error in deleteLogEntry(): '.$wpdb->last_error;
+		if ( $wpdb->last_error ) echo 'Error in deleteLogEntry(): '.wple_esc_data( $wpdb->last_error );
 	}
 
 	public function clearLog() {
@@ -236,10 +236,10 @@ class LogPage extends WPL_Page {
 		$table = $wpdb->prefix.'ebay_log';
 
 		$wpdb->query("DELETE FROM $table");
-		if ( $wpdb->last_error ) echo 'Error in clearLog(): '.$wpdb->last_error;
+		if ( $wpdb->last_error ) echo 'Error in clearLog(): '.wple_esc_data( $wpdb->last_error );
 
 		$wpdb->query("OPTIMIZE TABLE $table");
-		if ( $wpdb->last_error ) echo 'Error in clearLog(): '.$wpdb->last_error;
+		if ( $wpdb->last_error ) echo 'Error in clearLog(): '.wple_esc_data( $wpdb->last_error );
 	}
 
 	public function optimizeLog() {
@@ -252,10 +252,10 @@ class LogPage extends WPL_Page {
 			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE timestamp < DATE_SUB(NOW(), INTERVAL %d DAY )', $wpdb->prefix . 'ebay_log', $days_to_keep ) );
 			// $this->showMessage( 'Log entries removed: ' . $delete_count );
 		}
-		if ( $wpdb->last_error ) echo 'Error in optimizeLog(): '.$wpdb->last_error;
+		if ( $wpdb->last_error ) echo 'Error in optimizeLog(): '.wple_esc_data( $wpdb->last_error );
 
 		$wpdb->query("OPTIMIZE TABLE $table");
-		if ( $wpdb->last_error ) echo 'Error in optimizeLog(): '.$wpdb->last_error;
+		if ( $wpdb->last_error ) echo 'Error in optimizeLog(): '.wple_esc_data( $wpdb->last_error );
 
 		return $delete_count;
 	}

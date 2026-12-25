@@ -56,7 +56,7 @@
 				<?php wp_nonce_field( 'wplister_clear_ebay_log' ); ?>
 				<input type="hidden" name="action" value="wpl_clear_ebay_log" />
 				<input type="submit" value="<?php echo __( 'Empty log', 'wp-lister-for-ebay' ) ?>" name="submit" class="button">
-				<!-- &nbsp; current size: <?php echo $wpl_tableSize ?> mb -->
+				<!-- &nbsp; current size: <?php echo wple_esc_data( $wpl_tableSize ) ?> mb -->
 			</div>
 		</form>
 
@@ -71,6 +71,6 @@
 	</div>
 
 	<br style="clear:both;"/>
-	Current log size: <?php echo $wpl_tableSize ?> mb
+	Current log size: <?php echo wple_esc_data( $wpl_tableSize ) ?> mb
 
 </div>

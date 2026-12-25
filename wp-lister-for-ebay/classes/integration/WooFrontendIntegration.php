@@ -57,7 +57,7 @@ class WPL_WooFrontendIntegration {
 	                $html = '<div class="wpl_gpsr_manufacturer">';
 
 	                if ( $args['show_header'] ) {
-		                $html .= '<h3>'. $args['header'] .'</h3>';
+		                $html .= '<h3>'. esc_html( $args['header'] ) .'</h3>';
 	                }
 
                     $address = WC()->countries->get_formatted_address([
@@ -75,7 +75,7 @@ class WPL_WooFrontendIntegration {
 	                remove_filter( 'woocommerce_formatted_address_replacements', 'WPL_WooFrontendIntegration::formattedAddressReplacements' );
 	                remove_filter( 'woocommerce_localisation_address_formats', 'WPL_WooFrontendIntegration::localizationAddressFormats' );
 
-	                $html .= '<div class="manufacturer-address">'. $address .'</div>';
+	                $html .= '<div class="manufacturer-address">'. wp_kses_post( $address ) .'</div>';
                     $html .= '</div>';
 
                     return $html;
@@ -114,7 +114,7 @@ class WPL_WooFrontendIntegration {
                     $html = '<div class="wpl_gpsr_responsible_persons">';
 
                     if ( $args['show_header'] ) {
-                        $html .= '<h3>'. $args['header'] .'</h3>';
+                        $html .= '<h3>'. esc_html( $args['header'] ) .'</h3>';
                     }
 
                     $i = 1;
@@ -132,7 +132,7 @@ class WPL_WooFrontendIntegration {
 		                    'email'      => $person->getEmail()
 	                    ]);
 
-                        $html .= '<div class="responsible-person-address responsible-person-'.$i .'">'. $address .'</div>';
+                        $html .= '<div class="responsible-person-address responsible-person-'.$i .'">'. wp_kses_post( $address ) .'</div>';
                         $i++;
                     }
 
@@ -210,7 +210,7 @@ class WPL_WooFrontendIntegration {
 
 				// view on ebay button
 				echo '<p>';
-				echo sprintf('<a href="%s" class="wpl-view-on-ebay-button button alt" target="_blank">%s</a>', $listing->ViewItemURL, __( 'View on eBay', 'wp-lister-for-ebay' ) );
+				echo sprintf('<a href="%s" class="wpl-view-on-ebay-button button alt" target="_blank">%s</a>', esc_url( $listing->ViewItemURL ), __( 'View on eBay', 'wp-lister-for-ebay' ) );
 				echo '</p>';
 
 				// hide woo elements
@@ -252,7 +252,7 @@ class WPL_WooFrontendIntegration {
 
 				// view on ebay button
 				echo '<p>';
-				echo sprintf('<a href="%s" class="wpl-view-on-ebay-button button alt" target="_blank">%s</a>', $listing->ViewItemURL, __( 'View on eBay', 'wp-lister-for-ebay' ) );
+				echo sprintf('<a href="%s" class="wpl-view-on-ebay-button button alt" target="_blank">%s</a>', esc_url( $listing->ViewItemURL ), __( 'View on eBay', 'wp-lister-for-ebay' ) );
 				echo '</p>';
 
 				// hide woo elements
@@ -435,7 +435,7 @@ class WPL_WooFrontendIntegration {
         <table class="shop_attributes">
             <tr>
                 <th><?php _e('Condition', 'wplister'); ?></th>
-                <td><?php echo $condition; ?></td>
+                <td><?php echo wple_esc_data( $condition ); ?></td>
             </tr>
             <?php if ( $description ): ?>
                 <tr>
@@ -472,7 +472,7 @@ class WPL_WooFrontendIntegration {
                             $name =  apply_filters( 'wple_compatibility_heading', $name );
                         ?>
 
-						<th><?php echo $name; ?></th>
+						<th><?php echo wple_esc_data( $name ); ?></th>
 
 					<?php endforeach; ?>
 
@@ -487,11 +487,11 @@ class WPL_WooFrontendIntegration {
 					<tr>
 						<?php foreach ($compatibility_names as $name) : ?>
 
-							<td><?php echo $comp->applications[ $name ]->value ?></td>
+							<td><?php echo wple_esc_data( $comp->applications[ $name ]->value ) ?></td>
 
 						<?php endforeach; ?>
 
-						<td><?php echo $comp->notes ?></td>
+						<td><?php echo wple_esc_data( $comp->notes ) ?></td>
 
 					</tr>
 					

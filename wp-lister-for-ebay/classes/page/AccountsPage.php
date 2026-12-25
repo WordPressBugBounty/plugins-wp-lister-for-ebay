@@ -283,12 +283,12 @@ class WPLE_AccountsPage extends WPL_Page {
 
 		// get account
 		$account               = new WPLE_eBayAccount( wple_clean($_POST['wplister_account_id']) );
-		$account->title        = wple_clean($_POST['wplister_title']);
+		$account->title        = wple_clean( wp_unslash( $_POST['wplister_title'] ) );
 		$account->site_id      = wple_clean($_POST['wplister_site_id']);
 		$account->token        = wple_clean($_POST['wplister_token']);
 		$account->sandbox_mode = wple_clean($_POST['wplister_sandbox_mode']);
 		$account->active       = wple_clean($_POST['wplister_account_is_active']);
-		$account->paypal_email = wple_clean($_POST['wplister_paypal_email']);
+		$account->paypal_email = wple_clean( wp_unslash( $_POST['wplister_paypal_email'] ) );
 		$account->oosc_mode    = wple_clean(@$_POST['wplister_oosc_mode']);
 		$account->site_code    = EbayController::getEbaySiteCode( $account->site_id );
 		$account->update();

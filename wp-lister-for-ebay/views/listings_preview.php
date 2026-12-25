@@ -126,7 +126,7 @@
 				<td class="images" style="width:310px;" valign="top">
 
 					<div class="main_image_wrapper">					
-						<span class="helper"></span><img id="main_image_tag" src="<?php echo @$wpl_item->PictureDetails->PictureURL[0] ?>" title=""/> <!-- this has to be a single line -->
+						<span class="helper"></span><img id="main_image_tag" src="<?php echo esc_url( @$wpl_item->PictureDetails->PictureURL[0] ) ?>" title=""/> <!-- this has to be a single line -->
 					</div>
 
 					<center class="zoomlink">
@@ -137,11 +137,11 @@
 
 
 					<h1 class="listing-title">
-						<?php echo $wpl_item->Title ?>
+						<?php echo wple_esc_data( $wpl_item->Title ) ?>
 					</h1>
 					<?php if ( $wpl_item->SubTitle ) : ?>
 					<h2 class="listing-subtitle it-sttl">
-						<?php echo $wpl_item->SubTitle ?>
+						<?php echo wple_esc_data( $wpl_item->SubTitle ) ?>
 					</h2>
 					<?php endif; ?>
 					<hr>
@@ -155,7 +155,7 @@
 								</th>
 								<td colspan="3" class="vi-is1-clr">
 									<span class="vi-is1-condText">
-										<?php echo $wpl_item->ConditionName ?>
+										<?php echo wple_esc_data( $wpl_item->ConditionName ) ?>
 									</span>
 								</td>
 							</tr>
@@ -171,7 +171,7 @@
 										if ( $wpl_item->ListingDuration == 'GTC')
 											echo 'GTC';
 										else
-											echo str_replace('Days_','', $wpl_item->ListingDuration ) . ' days' 
+											echo wple_esc_data( str_replace('Days_','', $wpl_item->ListingDuration ) ) . ' days' 
 									?>
 								</td>
 							</tr>
@@ -257,14 +257,14 @@
 											<table style="width:auto;">
 											<?php foreach ($wpl_item->Variations->Variation as $var) : ?>
 												<tr>
-													<td><?php echo $var->Quantity ?> x </td>
+													<td><?php echo wple_esc_data( $var->Quantity ) ?> x </td>
 													<td>
 														<?php foreach ($var->VariationSpecifics->NameValueList as $spec) {
-															echo $spec->Value.' ';
+															echo wple_esc_data( $spec->Value ).' ';
 														}
 														?>
 													</td>
-													<td> &nbsp; <i><?php echo $var->SKU ?></i> </td>
+													<td> &nbsp; <i><?php echo wple_esc_data( $var->SKU ) ?></i> </td>
 													<td> &nbsp; <b><?php echo wc_price( $var->StartPrice ) ?></b></td>
 												</tr>
 											<?php endforeach ?>
@@ -286,7 +286,7 @@
 									<label for="v4-32qtyId">Quantity:</label>
 								</th>
 								<td colspan="3" class="vi-is1-clr">
-									<?php echo $wpl_item->Quantity ?> available
+									<?php echo wple_esc_data( $wpl_item->Quantity ) ?> available
 								</td>
 							</tr>
 							<tr>
@@ -338,7 +338,7 @@
 									<label for="v4-32qtyId">Quantity:</label>
 								</th>
 								<td colspan="3" class="vi-is1-clr">
-									<?php echo $wpl_item->Quantity ?> available
+									<?php echo wple_esc_data( $wpl_item->Quantity ) ?> available
 								</td>
 							</tr>
 							<tr>
@@ -391,7 +391,7 @@
 									Ships to: 
 									<?php
 										if ( is_array( $wpl_item->ShipToLocations ))
-											echo join(', ', $wpl_item->ShipToLocations );
+											echo wple_esc_data( join(', ', $wpl_item->ShipToLocations ) );
 									?>
 									</div>
 								</td>
@@ -429,7 +429,7 @@
 								<td colspan="3" class="vi-is1-clr">
 									<?php
 										if ( is_array( $wpl_item->PaymentMethods ))
-											echo join(', ', $wpl_item->PaymentMethods );
+											echo wple_esc_data( join(', ', $wpl_item->PaymentMethods ) );
 									?>
 								</td>
 							</tr>
@@ -442,9 +442,9 @@
 								</th>
 								<td colspan="3" class="vi-is1-clr">
 									<?php 
-										echo $wpl_item->ReturnPolicy->ReturnsAcceptedOption;
+										echo wple_esc_data( $wpl_item->ReturnPolicy->ReturnsAcceptedOption );
 										if ( isset( $wpl_item->ReturnPolicy->ReturnsWithinOption ) )
-											echo $wpl_item->ReturnPolicy->ReturnsWithinOption;
+											echo wple_esc_data( $wpl_item->ReturnPolicy->ReturnsWithinOption );
 									?>
 								</td>
 							</tr>
@@ -460,10 +460,10 @@
 									<?php 
 
 										if ( $wpl_item->PrimaryCategory->CategoryID )
-											echo EbayCategoriesModel::getFullEbayCategoryName( $wpl_item->PrimaryCategory->CategoryID, $wpl_site_id );
+											echo wp_kses_post( (string) EbayCategoriesModel::getFullEbayCategoryName( $wpl_item->PrimaryCategory->CategoryID, $wpl_site_id ) );
 
 										if ( $wpl_item->SecondaryCategory->CategoryID )
-											echo '<br>'.EbayCategoriesModel::getFullEbayCategoryName( $wpl_item->SecondaryCategory->CategoryID, $wpl_site_id );
+											echo '<br>'.wp_kses_post( (string) EbayCategoriesModel::getFullEbayCategoryName( $wpl_item->SecondaryCategory->CategoryID, $wpl_site_id ) );
 
 									?>
 								</td>
@@ -481,10 +481,10 @@
 									<?php 
 
 										if ( $wpl_item->Storefront->StoreCategoryID )
-											echo EbayCategoriesModel::getFullStoreCategoryName( $wpl_item->Storefront->StoreCategoryID );
+											echo wp_kses_post( (string) EbayCategoriesModel::getFullStoreCategoryName( $wpl_item->Storefront->StoreCategoryID ) );
 
 										if ( $wpl_item->Storefront->StoreCategory2ID )
-											echo '<br>'.EbayCategoriesModel::getFullStoreCategoryName( $wpl_item->Storefront->StoreCategory2ID );
+											echo '<br>'.wp_kses_post( (string) EbayCategoriesModel::getFullStoreCategoryName( $wpl_item->Storefront->StoreCategory2ID ) );
 
 									?>
 								</td>
@@ -544,7 +544,7 @@ function updateImageSize(image) {
 	var img = document.getElementById('main_image_tag');
 	img.title = "Image size: " + image.width + "x" + image.height;
 }
-var imgSrc = "<?php echo @$wpl_item->PictureDetails->PictureURL[0] ?>";
+var imgSrc = <?php echo wp_json_encode( (string) @$wpl_item->PictureDetails->PictureURL[0], JSON_HEX_TAG | JSON_HEX_AMP ) ?>;
 if ( imgSrc != '' ) loadImageSize( imgSrc, updateImageSize);
 
 </script>

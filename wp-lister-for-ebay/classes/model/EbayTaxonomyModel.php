@@ -134,7 +134,7 @@ class EbayTaxonomyModel extends WPL_Model {
 
         } catch ( Exception $e ) {
             //WPLE()->logger->error('Error #'. $e->getCode() .': Failed getting Category Aspects. eBay said "'. $e->getMessage() .'".');
-            wple_show_message( __('Error #'. $e->getCode() .': Failed getting Category Aspects. eBay said "'. $e->getMessage() .'".' ) );
+            wple_show_message( __('Error #'. $e->getCode() .': Failed getting Category Aspects. eBay said "'. wple_esc_data( $e->getMessage() ) .'".' ) );
 
             // log request to db
             if ( get_option('wplister_log_to_db') == '1' ) {

@@ -229,7 +229,7 @@ class WPL_WooBackendIntegration {
 		$ebay_error = str_replace( 'Please check API documentation.', '', $ebay_error );
 
         $errors_msg .= 'eBay returned the following error when this order was marked as shipped.'.'<br>';
-        $errors_msg .= '<small style="color:darkred">'.$ebay_error.'</small>';
+        $errors_msg .= '<small style="color:darkred">'.wp_kses_post( $ebay_error ).'</small>';
         self::showMessage( $errors_msg, 1, 1 );
 
 	} // wple_order_admin_notices()
@@ -261,10 +261,10 @@ class WPL_WooBackendIntegration {
         $tips_warnings = array();
         if ( is_array( $history ) ) {
                 foreach ($history['errors'] as $result) {
-                    $tips_errors[] = '<b>'.$result->SeverityCode.':</b> '.$result->ShortMessage.' ('.$result->ErrorCode.')<br>'.$result->LongMessage;
+                    $tips_errors[] = wp_kses_post( '<b>'.$result->SeverityCode.':</b> '.$result->ShortMessage.' ('.$result->ErrorCode.')<br>'.$result->LongMessage );
                 }
                 foreach ($history['warnings'] as $result) {
-                    $tips_warnings[] = '<b>'.$result->SeverityCode.':</b> '.$result->ShortMessage.' ('.$result->ErrorCode.')<br>'.$result->LongMessage;
+                    $tips_warnings[] = wp_kses_post( '<b>'.$result->SeverityCode.':</b> '.$result->ShortMessage.' ('.$result->ErrorCode.')<br>'.$result->LongMessage );
                 }
         }
         if ( ! empty( $tips_errors ) ) {
@@ -294,7 +294,7 @@ class WPL_WooBackendIntegration {
 		// UPC
 		$ebay_upc = get_post_meta( $product_id, '_ebay_upc', true );
 		if ( $ebay_upc && ! WPLE_ValidationHelper::isValidUPC( $ebay_upc ) ) {
-			$invalid_upcs[] = $ebay_upc;
+			$invalid_upcs[] = wple_esc_data( $ebay_upc );
 		}
 
 		// EAN
@@ -304,7 +304,7 @@ class WPL_WooBackendIntegration {
 			if ( 12 == strlen($ebay_ean) && WPLE_ValidationHelper::isValidEAN( '0' . $ebay_ean ) ) {
 				update_post_meta( $product_id, '_ebay_ean', '0' . $ebay_ean );
 			} else {
-				$invalid_eans[] = $ebay_ean;
+				$invalid_eans[] = wple_esc_data( $ebay_ean );
 			}
 		}
 
@@ -322,7 +322,7 @@ class WPL_WooBackendIntegration {
 				// UPC
 				$ebay_upc = get_post_meta( $variation_id, '_ebay_upc', true );
 				if ( $ebay_upc && ! WPLE_ValidationHelper::isValidUPC( $ebay_upc ) ) {
-					$invalid_upcs[] = $ebay_upc . $var_info;
+					$invalid_upcs[] = wple_esc_data( $ebay_upc ) . $var_info;
 				}
 
 				// EAN
@@ -332,7 +332,7 @@ class WPL_WooBackendIntegration {
 					if ( 12 == strlen($ebay_ean) && WPLE_ValidationHelper::isValidEAN( '0' . $ebay_ean ) ) {
 						update_post_meta( $variation_id, '_ebay_ean', '0' . $ebay_ean );
 					} else {
-						$invalid_eans[] = $ebay_ean . $var_info;
+						$invalid_eans[] = wple_esc_data( $ebay_ean ) . $var_info;
 					}
 				}
 
@@ -548,7 +548,7 @@ class WPL_WooBackendIntegration {
         $eBay_plus          = $order->get_meta( '_ebay_contains_ebay_plus_transaction', true );
 
 		$tooltip = 'This order was placed on eBay.';
-		if ( $account ) $tooltip .= '<br>('.$account->title.')';
+		if ( $account ) $tooltip .= '<br>('.wple_esc_data( $account->title ).')';
 
 		// Since 3.2.13, _ebay_contains_ebay_plus_transaction is stored in the postmeta so we don't have to load the whole order
         if ( $eBay_plus === "" ) {
@@ -569,7 +569,7 @@ class WPL_WooBackendIntegration {
 		}
 
 		echo '<div>';		
-		echo '<img src="'.WPLE_PLUGIN_URL.'img/'.$ebay_img_file.'" style="width:32px;vertical-align:bottom;padding:0;" class="tips" data-tip="'.$tooltip.'" />';		
+		echo '<img src="'.WPLE_PLUGIN_URL.'img/'.$ebay_img_file.'" style="width:32px;vertical-align:bottom;padding:0;" class="tips" data-tip="'.wple_esc_tip( $tooltip ).'" />';		
 
 
 		// show shipping status - if _ebay_marked_as_shipped is set to yes
@@ -577,7 +577,7 @@ class WPL_WooBackendIntegration {
 
             $date_shipped = $order->get_meta( '_date_shipped', true );
             $date_shipped = is_numeric($date_shipped) ? date('Y-m-d',$date_shipped) : $date_shipped; // convert timestamp to date - support for Shipment Tracking plugin
-			echo '<img src="'.WPLE_PLUGIN_URL.'img/icon-success-32x32.png" style="width:12px;vertical-align:middle;padding:0;" class="tips" data-tip="This order was completed and marked as shipped on eBay on '.$date_shipped.'" />';		
+			echo '<img src="'.WPLE_PLUGIN_URL.'img/icon-success-32x32.png" style="width:12px;vertical-align:middle;padding:0;" class="tips" data-tip="This order was completed and marked as shipped on eBay on '.wple_esc_tip( wple_esc_data( $date_shipped ) ).'" />';		
 
         } elseif ( $order->get_meta( '_wple_debug_last_error', true ) ) {
 
@@ -668,13 +668,13 @@ class WPL_WooBackendIntegration {
 					$accounts = WPLE()->accounts;
 					$account  = isset( $accounts[ $listing->account_id ] ) ? $accounts[ $listing->account_id ] : false;
 					if ( $account && sizeof($accounts) > 0 ) {
-						$msg_2 = '<i>' . $account->title . ' ('.$account->site_code.')</i><br>';
+						$msg_2 = '<i>' . wple_esc_data( $account->title . ' ('.$account->site_code.')' ) . '</i><br>';
 					}
 
 					// output icon
 					$msg_html = '<b>'.$msg_1.'</b><br/>'.$msg_2.'<br/>'.$msg_3;
-					echo '<a href="'.$linkurl.'" target="_blank">';
-					echo '<img src="'.WPLE_PLUGIN_URL.'img/'.$imgfile.'" class="tips" data-tip="' . esc_attr( $msg_html ) . '" style="width:16px;height:16px; padding:0; cursor:pointer;" />';
+					echo '<a href="'.esc_url( $linkurl ).'" target="_blank">';
+					echo '<img src="'.WPLE_PLUGIN_URL.'img/'.$imgfile.'" class="tips" data-tip="' . wple_esc_tip( $msg_html ) . '" style="width:16px;height:16px; padding:0; cursor:pointer;" />';
 					echo '</a>';
 
 				} // each listing
@@ -1091,7 +1091,7 @@ class WPL_WooBackendIntegration {
 	{
 	    global $custom_where_string;
 
-	    echo "<pre>";print_r($where);echo"</pre>";die();
+	    echo "<pre>";echo wple_esc_data( $where );echo"</pre>";die();
 
 	    //append our custom where expression(s)
 	    $where .= $custom_where_string;
@@ -1570,15 +1570,15 @@ class WPL_WooBackendIntegration {
 
 		<div class="misc-pub-section" id="wplister-submit-options">
 
-			<input type="hidden" name="wpl_ebay_listing_id" value="<?php echo $item->id ?>" />
+			<input type="hidden" name="wpl_ebay_listing_id" value="<?php echo wple_esc_data( $item->id ) ?>" />
 
 			<?php _e( 'eBay listing is', 'wp-lister-for-ebay' ); ?>
-			<b><?php echo $item->status; ?></b>
+			<b><?php echo wple_esc_data( $item->status ); ?></b>
 
 			<?php if ( isset($locktip) ) echo $locktip ?>
 
 			<?php if ( isset($item->ViewItemURL) && $item->ViewItemURL ) : ?>
-				<a href="<?php echo $item->ViewItemURL ?>" target="_blank" style="float:right;">
+				<a href="<?php echo esc_url( $item->ViewItemURL ) ?>" target="_blank" style="float:right;">
 					<?php echo __( 'View on eBay', 'wp-lister-for-ebay' ) ?>
 				</a>
 			<?php elseif ( $item->status == 'prepared' && current_user_can( 'publish_ebay_listings' ) ) : ?>
@@ -1609,7 +1609,7 @@ class WPL_WooBackendIntegration {
 			?>
 
 			<?php /* if ( in_array($status, array('ended','sold') ) ) : ?>
-				<a href="admin.php?page=wplister&amp;action=relist&amp;auction=<?php echo $item->id ?>" 
+				<a href="admin.php?page=wplister&amp;action=relist&amp;auction=<?php echo wple_esc_data( $item->id ) ?>" 
 					onclick="return confirm('Are you sure you want to relist this product on eBay?');" style="float:right;">
 					<?php echo __( 'Relist', 'wp-lister-for-ebay' ) ?>
 				</a>
@@ -1630,13 +1630,13 @@ class WPL_WooBackendIntegration {
 		        $revisable++;
            }
         ?>
-			<b><?php echo $item->ebay_id; ?></b>
-			<i><?php echo $item->status; ?></i>
+			<b><?php echo wple_esc_data( $item->ebay_id ); ?></b>
+			<i><?php echo wple_esc_data( $item->status ); ?></i>
 
 			<?php if ( isset($locktip) ) echo $locktip ?>
 
             <?php if ( isset($item->ViewItemURL) && $item->ViewItemURL ) : ?>
-                <a href="<?php echo $item->ViewItemURL ?>" target="_blank" style="float:right;">
+                <a href="<?php echo esc_url( $item->ViewItemURL ) ?>" target="_blank" style="float:right;">
                     <?php echo __( 'View on eBay', 'wp-lister-for-ebay' ) ?>
                 </a>
             <?php elseif ( $item->status == 'prepared' ) : ?>
@@ -1765,7 +1765,7 @@ class WPL_WooBackendIntegration {
 
 			<?php _e( 'This product was imported', 'wp-lister-for-ebay' ); ?>
 				<!-- <b><?php //echo $item->status; ?></b> &nbsp; -->
-				<a href="<?php echo $ebay_url ?>" target="_blank" style="float:right;">
+				<a href="<?php echo esc_url( $ebay_url ) ?>" target="_blank" style="float:right;">
 					<?php echo __( 'View on eBay', 'wp-lister-for-ebay' ) ?>
 				</a>
 			<br>
@@ -1914,7 +1914,7 @@ class WPL_WooBackendIntegration {
                 if ( count( $current ) > 0 ):
                     $current = current( $current );
                 ?>
-                    <small style="float: right;"><?php echo substr( $current['profile_name'], 0, 25 ) ; ?></small>
+                    <small style="float: right;"><?php echo wple_esc_data( substr( $current['profile_name'], 0, 25 ) ); ?></small>
                 <?php endif; ?>
 			</label>
 			<br/>
@@ -1948,16 +1948,16 @@ class WPL_WooBackendIntegration {
             <div id="wplister_switch_profile_id" style="display: none;">
                 <?php foreach ( $listings as $item ):?>
                 <p>
-                    <label for="wplister_switch_profile_id_<?php echo $item->id; ?>">
-                        <b><?php echo $item->ebay_id; ?></b>
+                    <label for="wplister_switch_profile_id_<?php echo wple_esc_data( $item->id ); ?>">
+                        <b><?php echo wple_esc_data( $item->ebay_id ); ?></b>
                         <?php
                         if ( isset( WPLE()->accounts[ $item->account_id ] ) ) {
-                            echo '<i>('. WPLE()->accounts[ $item->account_id ]->user_name .')</i>';
+                            echo '<i>('. wple_esc_data( WPLE()->accounts[ $item->account_id ]->user_name ) .')</i>';
                         }
                         ?>
                     </label>
                     <br/>
-                    <select name="wplister_switch_profile_ids[<?php echo $item->id; ?>]" id="wplister_switch_profile_id_<?php echo $item->id; ?>">
+                    <select name="wplister_switch_profile_ids[<?php echo wple_esc_data( $item->id ); ?>]" id="wplister_switch_profile_id_<?php echo wple_esc_data( $item->id ); ?>">
                         <?php foreach ( $profiles as $profile ) : ?>
                             <option value="<?php echo esc_attr( $profile['profile_id'] ); ?>" <?php selected( $item->profile_id, $profile['profile_id'] ); ?>>
                                 <?php echo esc_html( $profile['profile_name'] ); ?>
@@ -2017,7 +2017,7 @@ class WPL_WooBackendIntegration {
 			// 21917092 - Warning: Requested Quantity revision is redundant.
 			// 21916620 - Warning: Variations with quantity '0' will be removed
 			if ( ! in_array( $error->ErrorCode, array( 21917091, 21917092, 21916620 ) ) )
-				echo $error->HtmlMessage;
+				echo wp_kses_post( (string) $error->HtmlMessage );
 			
 		}
 
@@ -2046,9 +2046,9 @@ class WPL_WooBackendIntegration {
         <select name="wple_account_id">
             <option value=""><?php _e( 'All eBay accounts', 'wp-lister-for-ebay' ) ?></option>
             <?php foreach ( WPLE()->accounts as $account ) : ?>
-                <option value="<?php echo $account->id ?>"
+                <option value="<?php echo wple_esc_data( $account->id ) ?>"
                     <?php if ( $account_id == $account->id ) echo 'selected'; ?>
-                ><?php echo $account->title ?></option>
+                ><?php echo wple_esc_data( $account->title ) ?></option>
             <?php endforeach; ?>
         </select>
 

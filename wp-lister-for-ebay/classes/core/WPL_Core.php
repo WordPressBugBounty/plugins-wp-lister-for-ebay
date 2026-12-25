@@ -99,7 +99,7 @@ class WPL_Core {
 				$ebay_token      = $account->token; 
 				$oauth_token     = $account->oauth_token;
 			} else {
-				$msg = sprintf('<b>Warning: You are trying to use an account which does not exist in WP-Lister</b> (ID %s).',$account_id) . '<br>';
+				$msg = sprintf('<b>Warning: You are trying to use an account which does not exist in WP-Lister</b> (ID %s).',wple_esc_data( $account_id )) . '<br>';
 				$msg .= 'This can happen when you delete an account from WP-Lister without removing all listings, profiles and orders first.'. '<br><br>';
 				$msg .= 'In order to solve this issue, please visit your account settings and follow the instructions to assign all listings, orders and profiles to your default account.';
 				wple_show_message($msg,'warn');

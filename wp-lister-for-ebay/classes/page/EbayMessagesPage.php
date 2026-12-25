@@ -77,7 +77,7 @@ class EbayMessagesPage extends WPL_Page {
 				$this->EC->closeEbay();
 
 				// show ebay_message report
-				$msg .= sprintf( __( '%s message(s) found on eBay for account %s.', 'wp-lister-for-ebay' ), $mm->count_total, $account->title ) . '<br>';
+				$msg .= sprintf( __( '%s message(s) found on eBay for account %s.', 'wp-lister-for-ebay' ), $mm->count_total, wple_esc_data( $account->title ) ) . '<br>';
 				$msg .= __( 'Timespan', 'wp-lister-for-ebay' ) .': '. $mm->getHtmlTimespan() . '&nbsp;&nbsp;';
 				$msg .= '<a href="#" onclick="jQuery(\'#ebay_message_report\').toggle();return false;">'.__( 'show details', 'wp-lister-for-ebay' ).'</a>';
 				$msg .= $mm->getHtmlReport();

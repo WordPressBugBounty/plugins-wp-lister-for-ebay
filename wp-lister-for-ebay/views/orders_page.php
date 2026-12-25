@@ -105,7 +105,7 @@
                 <select name="wple_download_from_account">
                     <option value="">Select account to download from</option>
                     <?php foreach ( WPLE()->accounts as $account ) : ?>
-                        <option value="<?php echo $account->id; ?>"><?php echo $account->title .' ('. $account->site_code .')'; ?></option>
+                        <option value="<?php echo wple_esc_data( $account->id ); ?>"><?php echo wple_esc_data( $account->title .' ('. $account->site_code .')' ); ?></option>
                     <?php endforeach; ?>
                 </select>
             </p>

@@ -70,15 +70,15 @@ if ( !empty( $wpl_account->oauth_token ) ) {
 							<p>
 								<?php if ( is_object( $wpl_account->user_details ) ) : ?>
 								<table style="width:95%">
-									<tr><td><?php echo __( 'User ID', 'wp-lister-for-ebay' ) . ':</td><td>' . $wpl_account->user_details->UserID ?></td></tr>
-									<tr><td><?php echo __( 'Status', 'wp-lister-for-ebay' ) . ':</td><td>' . $wpl_account->user_details->Status ?></td></tr>
-									<tr><td><?php echo __( 'Score', 'wp-lister-for-ebay' ) . ':</td><td>' . $wpl_account->user_details->FeedbackScore ?></td></tr>
-									<tr><td><?php echo __( 'Site', 'wp-lister-for-ebay' ) . ':</td><td>' . $wpl_account->user_details->Site ?></td></tr>
+									<tr><td><?php echo __( 'User ID', 'wp-lister-for-ebay' ) . ':</td><td>' . wple_esc_data( $wpl_account->user_details->UserID ) ?></td></tr>
+									<tr><td><?php echo __( 'Status', 'wp-lister-for-ebay' ) . ':</td><td>' . wple_esc_data( $wpl_account->user_details->Status ) ?></td></tr>
+									<tr><td><?php echo __( 'Score', 'wp-lister-for-ebay' ) . ':</td><td>' . wple_esc_data( $wpl_account->user_details->FeedbackScore ) ?></td></tr>
+									<tr><td><?php echo __( 'Site', 'wp-lister-for-ebay' ) . ':</td><td>' . wple_esc_data( $wpl_account->user_details->Site ) ?></td></tr>
 									<?php if ( $wpl_account->user_details->SellerBusinessType ) : ?>
-									<tr><td><?php echo __( 'Type', 'wp-lister-for-ebay' ) . ':</td><td>' . $wpl_account->user_details->SellerBusinessType ?></td></tr>
+									<tr><td><?php echo __( 'Type', 'wp-lister-for-ebay' ) . ':</td><td>' . wple_esc_data( $wpl_account->user_details->SellerBusinessType ) ?></td></tr>
 									<?php endif; ?>
 									<?php if ( $wpl_account->user_details->StoreOwner ) : ?>
-									<tr><td><?php echo __( 'Store', 'wp-lister-for-ebay' ) . ':</td><td>' ?><a href="<?php echo $wpl_account->user_details->StoreURL ?>" target="_blank"><?php echo __('visit store', 'wp-lister-for-ebay' ) ?></a></td></tr>
+									<tr><td><?php echo __( 'Store', 'wp-lister-for-ebay' ) . ':</td><td>' ?><a href="<?php echo esc_url( $wpl_account->user_details->StoreURL ) ?>" target="_blank"><?php echo __('visit store', 'wp-lister-for-ebay' ) ?></a></td></tr>
 									<?php endif; ?>
 									<tr><td><?php echo __( 'Valid until', 'wp-lister-for-ebay' ) . ':</td><td>' ?><?php echo get_date_from_gmt( $exp_date, get_option('date_format') ) ?></td></tr>
 								</table>												
@@ -111,7 +111,7 @@ if ( !empty( $wpl_account->oauth_token ) ) {
                                 <?php echo __( 'Click "Connect with eBay" to sign in to eBay and grant access for WP-Lister', 'wp-lister-for-ebay' ) ?>
                             </p>
                             <p>
-                                <a id="btn_connect" href="<?php echo $wpl_oauth_url; ?>" class="button-primary" target="_blank">Connect with eBay</a>
+                                <a id="btn_connect" href="<?php echo esc_url( $wpl_oauth_url ); ?>" class="button-primary" target="_blank">Connect with eBay</a>
                             </p>
                             <p>
                                 <small>This will open the eBay Sign In page in a new window.</small>
@@ -141,7 +141,7 @@ if ( !empty( $wpl_account->oauth_token ) ) {
 								<?php echo __( 'Click "Connect with eBay" to sign in to eBay and grant access for WP-Lister', 'wp-lister-for-ebay' ) ?>
 							</p>
 							<p>
-								<a id="btn_connect" href="<?php echo $wpl_auth_url; ?>" class="button-primary" target="_blank">Connect with eBay</a>
+								<a id="btn_connect" href="<?php echo esc_url( $wpl_auth_url ); ?>" class="button-primary" target="_blank">Connect with eBay</a>
 							</p>
 							<p>
 								<small>This will open the eBay Sign In page in a new window.</small>

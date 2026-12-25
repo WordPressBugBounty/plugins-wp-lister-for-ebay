@@ -97,7 +97,7 @@
 										title="Type" class="required-entry select select_shipping_loc_calc_profile" style="width:no-auto">
 									<option value="">-- <?php echo __( 'no discount profile', 'wp-lister-for-ebay' ) ?> --</option>
 									<?php foreach ($wpl_shipping_calc_profiles as $shipping_profile) : ?>
-										<option value="<?php echo $shipping_profile->DiscountProfileID ?>" <?php if ( isset( $item_details['shipping_loc_calc_profile'] ) && $item_details['shipping_loc_calc_profile'] == $shipping_profile->DiscountProfileID ): ?>selected="selected"<?php endif; ?>><?php echo $shipping_profile->DiscountProfileName ?></option>
+										<option value="<?php echo wple_esc_data( $shipping_profile->DiscountProfileID ) ?>" <?php if ( isset( $item_details['shipping_loc_calc_profile'] ) && $item_details['shipping_loc_calc_profile'] == $shipping_profile->DiscountProfileID ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $shipping_profile->DiscountProfileName ) ?></option>
 									<?php endforeach; ?>
 								</select>
 								<br class="clear" />
@@ -133,7 +133,7 @@
 										title="Type" class="required-entry select select_shipping_loc_flat_profile" style="width:no-auto">
 									<option value="">-- <?php echo __( 'no discount profile', 'wp-lister-for-ebay' ) ?> --</option>
 									<?php foreach ($wpl_shipping_flat_profiles as $shipping_profile) : ?>
-										<option value="<?php echo $shipping_profile->DiscountProfileID ?>" <?php if ( isset( $item_details['shipping_loc_flat_profile'] ) && $item_details['shipping_loc_flat_profile'] == $shipping_profile->DiscountProfileID ): ?>selected="selected"<?php endif; ?>><?php echo $shipping_profile->DiscountProfileName ?></option>
+										<option value="<?php echo wple_esc_data( $shipping_profile->DiscountProfileID ) ?>" <?php if ( isset( $item_details['shipping_loc_flat_profile'] ) && $item_details['shipping_loc_flat_profile'] == $shipping_profile->DiscountProfileID ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $shipping_profile->DiscountProfileName ) ?></option>
 									<?php endforeach; ?>
 								</select>
 								<br class="clear" />
@@ -169,7 +169,7 @@
                                             <option value="" <?php selected( true, $item_details['shipping_package'] ?? '' ); ?>><?php _e( '-- select package type --', 'wp-lister-for-ebay' ); ?></option>
                                     <?php endif; // isset($post)
                                     foreach ($wpl_available_shipping_packages as $shipping_package) : ?>
-											<option value="<?php echo $shipping_package->ShippingPackage ?>" <?php if ( isset( $item_details['shipping_package'] ) && $item_details['shipping_package'] == $shipping_package->ShippingPackage ): ?>selected="selected"<?php endif; ?>><?php echo $shipping_package->Description ?></option>
+											<option value="<?php echo wple_esc_data( $shipping_package->ShippingPackage ) ?>" <?php if ( isset( $item_details['shipping_package'] ) && $item_details['shipping_package'] == $shipping_package->ShippingPackage ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $shipping_package->Description ) ?></option>
 										<?php endforeach; ?>
 									<?php else : ?>
 										<option value=""><?php echo '-- no options available --' ?></option>
@@ -211,11 +211,11 @@
 								<option value="">-- <?php echo __( 'no policy', 'wp-lister-for-ebay' ); ?> --</option>
 								<?php endif; // isset($post) ?>
 								<?php foreach ($wpl_seller_shipping_profiles as $seller_profile ) : ?>
-									<option value="<?php echo $seller_profile->ProfileID ?>" 
+									<option value="<?php echo wple_esc_data( $seller_profile->ProfileID ) ?>" 
 										<?php if ( isset( $item_details['seller_shipping_profile_id'] ) && $item_details['seller_shipping_profile_id'] == $seller_profile->ProfileID ) : ?>
 											selected="selected"
 										<?php endif; ?>
-										><?php echo $seller_profile->ProfileName . ' - ' . $seller_profile->ShortSummary ?></option>
+										><?php echo wple_esc_data( $seller_profile->ProfileName . ' - ' . $seller_profile->ShortSummary ) ?></option>
 								<?php endforeach; ?>
 							</select>
 							<br class="clear" />

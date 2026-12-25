@@ -102,7 +102,7 @@
 
 	<form method="post" action="<?php echo $wpl_form_action; ?>">
 	<?php if ( $wpl_add_new_template ) : ?>
-		<input type="hidden" name="wpl_add_new_template" value="<?php echo $wpl_add_new_template ?>" />
+		<input type="hidden" name="wpl_add_new_template" value="<?php echo wple_esc_data( $wpl_add_new_template ) ?>" />
 	<?php endif; ?>
 
 	<!--
@@ -157,7 +157,7 @@
 										<div class="misc-pub-section">
 											<p>
 												<?php echo __( 'You can find the theme files in this folder:', 'wp-lister-for-ebay' ); ?>
-												<em><?php echo $wpl_template_location; ?></em>
+												<em><?php echo wple_esc_data( $wpl_template_location ); ?></em>
 											</p>
 										</div>
 										-->
@@ -180,7 +180,7 @@
 									<div id="publishing-action">
                                         <?php wp_nonce_field( 'wplister_save_template' ); ?>
 										<input type="hidden" name="action" value="wple_save_template" />
-										<input type="hidden" name="wpl_e2e_template_id" value="<?php echo $wpl_item['template_id']; ?>" />
+										<input type="hidden" name="wpl_e2e_template_id" value="<?php echo wple_esc_data( $wpl_item['template_id'] ); ?>" />
 										<input type="hidden" name="return_to" value="<?php echo esc_attr(sanitize_key(@$_GET['return_to'])); ?>" />
 										<input type="hidden" name="listing_status" value="<?php echo esc_attr(sanitize_key(@$_GET['listing_status'])); ?>" />
 										<input type="hidden" name="s" value="<?php echo esc_attr(sanitize_text_field(@$_GET['s'])); ?>" />
@@ -205,54 +205,54 @@
 								
 								<?php if ( 'title' == $field->type ) : ?>
 
-									<h4><?php echo $field->label ?></h4>
+									<h4><?php echo wple_esc_data( $field->label ) ?></h4>
 
 								<?php elseif ( 'color' == $field->type ) : ?>
 
 								<!-- color input -->
 								<div>
-									<label for="<?php echo $field->id ?>" class="text_label"><?php echo $field->label ?></label>
+									<label for="<?php echo wple_esc_data( $field->id ) ?>" class="text_label"><?php echo wple_esc_data( $field->label ) ?></label>
 									<input 	type="<?php echo 'text' ?>" 
-										   	  id="<?php echo $field->id ?>"
-										   	name="wpl_e2e_tpl_field_<?php echo $field->id ?>"
-										   value="<?php echo strtoupper( $field->value ) ?>"
+										   	  id="<?php echo wple_esc_data( $field->id ) ?>"
+										   	name="wpl_e2e_tpl_field_<?php echo wple_esc_data( $field->id ) ?>"
+										   value="<?php echo wple_esc_data( strtoupper( $field->value ) ) ?>"
 										   class="text_input colorpick"
 										   
 									/>
-									<div id="colorPickerDiv_<?php echo $field->id ?>" class="colorpickdiv" style="z-index: 100;background:#eee;border:1px solid #ccc;position:absolute;right:1.2em;display:none;"></div>
+									<div id="colorPickerDiv_<?php echo wple_esc_data( $field->id ) ?>" class="colorpickdiv" style="z-index: 100;background:#eee;border:1px solid #ccc;position:absolute;right:1.2em;display:none;"></div>
 								</div>
 
 								<?php elseif ( 'select' == $field->type ) : ?>
 
-									<label for="<?php echo $field->id ?>" class="text_label"><?php echo $field->label ?></label>
-									<select	  id="<?php echo $field->id ?>"
-										   	name="wpl_e2e_tpl_field_<?php echo $field->id ?>"										   
+									<label for="<?php echo wple_esc_data( $field->id ) ?>" class="text_label"><?php echo wple_esc_data( $field->label ) ?></label>
+									<select	  id="<?php echo wple_esc_data( $field->id ) ?>"
+										   	name="wpl_e2e_tpl_field_<?php echo wple_esc_data( $field->id ) ?>"										   
 										   class="select" >
 										<?php foreach ($field->options as $option_name => $option_value) : ?>
-											<option value="<?php echo $option_value ?>" <?php if ($field->value == $option_value) echo "selected" ?>><?php echo $option_name ?></option>
+											<option value="<?php echo wple_esc_data( $option_value ) ?>" <?php if ($field->value == $option_value) echo "selected" ?>><?php echo wple_esc_data( $option_name ) ?></option>
 										<?php endforeach; ?>
 									</select>
 
                                 <?php elseif ( 'media' == $field->type ) : ?>
                                     <div class="media_uploader">
-                                        <label for="<?php echo $field->id ?>" class="text_label"><?php echo $field->label ?></label>
-                                        <input id="wpl_media_<?php echo $field->id; ?>" name="wpl_e2e_tpl_field_<?php echo $field->id; ?>" value="<?php echo $field->value ?>" type="text" class="text_input" />
+                                        <label for="<?php echo wple_esc_data( $field->id ) ?>" class="text_label"><?php echo wple_esc_data( $field->label ) ?></label>
+                                        <input id="wpl_media_<?php echo wple_esc_data( $field->id ); ?>" name="wpl_e2e_tpl_field_<?php echo wple_esc_data( $field->id ); ?>" value="<?php echo wple_esc_data( $field->value ) ?>" type="text" class="text_input" />
 
-                                        <input id="wpl_media_button_<?php echo $field->id; ?>" name="wpl_media_button_<?php echo $field->id; ?>" class="upload_image_button" type="button" value="<?php _e( 'Add Media', 'wp-lister-for-ebay' ); ?>" data-target="wpl_media_<?php echo $field->id; ?>" />
+                                        <input id="wpl_media_button_<?php echo wple_esc_data( $field->id ); ?>" name="wpl_media_button_<?php echo wple_esc_data( $field->id ); ?>" class="upload_image_button" type="button" value="<?php _e( 'Add Media', 'wp-lister-for-ebay' ); ?>" data-target="wpl_media_<?php echo wple_esc_data( $field->id ); ?>" />
                                     </div>
                                     <div class="clear"></div>
 								<?php else : ?>
 									<!-- default text inpit -->
-									<label for="<?php echo $field->id ?>" class="text_label"><?php echo $field->label ?></label>
+									<label for="<?php echo wple_esc_data( $field->id ) ?>" class="text_label"><?php echo wple_esc_data( $field->label ) ?></label>
 									<input 	type="<?php echo 'text' ?>" 
-										   	  id="<?php echo $field->id ?>"
-										   	name="wpl_e2e_tpl_field_<?php echo $field->id ?>"
-										   value="<?php echo $field->value ?>"
+										   	  id="<?php echo wple_esc_data( $field->id ) ?>"
+										   	name="wpl_e2e_tpl_field_<?php echo wple_esc_data( $field->id ) ?>"
+										   value="<?php echo wple_esc_data( $field->value ) ?>"
 										   class="text_input"
 									/>
 
 								<?php endif; ?>
-								<!-- <pre><?php print_r($field) ?></pre> -->
+								<!-- <pre><?php echo wple_esc_data( $field ) ?></pre> -->
 
 							<?php endforeach; ?>
 
@@ -378,12 +378,21 @@
                             <?php
                             // templates safe mode is a global setting
                             $safe_mode = get_option( 'wplister_templates_safe_mode', 0 );
+
+                            // The PHP files of a template are executed, so only administrators may edit them
+                            // (TemplatesPage::currentUserCanEditTemplatePhp(), enforced again when saving).
+                            // Everyone else gets the page as in safe mode: the PHP fields stay out of the form.
+                            $wpl_can_edit_tpl_php = TemplatesPage::currentUserCanEditTemplatePhp();
+                            if ( ! $wpl_can_edit_tpl_php ) $safe_mode = 1;
                             ?>
                             <label for="safe_mode" class="text_label">Enable Safe Mode</label>
-                            <select id="safe_mode" name="wpl_templates_safe_mode" class="select">
+                            <select id="safe_mode" name="wpl_templates_safe_mode" class="select" <?php disabled( ! $wpl_can_edit_tpl_php ); ?>>
                                 <option value="1" <?php selected(1, $safe_mode ); ?>>Yes</option>
                                 <option value="0" <?php selected(0, $safe_mode ); ?>>No</option>
                             </select>
+                            <?php if ( ! $wpl_can_edit_tpl_php ) : ?>
+                                <p class="desc" style="display: block;"><?php echo esc_html__( 'Only an administrator can edit the PHP files of a listing template (header, footer, functions, gallery and thumbnails). HTML and stylesheet can be edited here as usual.', 'wp-lister-for-ebay' ); ?></p>
+                            <?php endif; ?>
 							
 						</div>
 					</div>
@@ -408,17 +417,17 @@
 							</div>
 
 							<label for="wpl-text-template_description" class="text_label"><?php echo __( 'Description', 'wp-lister-for-ebay' ); ?>:</label>
-							<input type="text" name="wpl_e2e_template_description" id="wpl-text-template_description" value="<?php echo $wpl_item['template_description']; ?>" class="text_input" />
+							<input type="text" name="wpl_e2e_template_description" id="wpl-text-template_description" value="<?php echo wple_esc_data( $wpl_item['template_description'] ); ?>" class="text_input" />
 							<br class="clear" />
 
 							<label for="wpl-text-template_version" class="text_label"><?php echo __( 'Version', 'wp-lister-for-ebay' ); ?>:</label>
-							<input type="text" name="wpl_e2e_template_version" id="wpl-text-template_version" value="<?php echo $wpl_item['template_version']; ?>" class="text_input" />
+							<input type="text" name="wpl_e2e_template_version" id="wpl-text-template_version" value="<?php echo wple_esc_data( $wpl_item['template_version'] ); ?>" class="text_input" />
 							<br class="clear" />
 
 							<!--
 							<?php if ( ! $wpl_add_new_template ): ?>
 								<label for="wpl-text-template_location" class="text_label"><?php echo __( 'Location', 'wp-lister-for-ebay' ); ?>:</label>
-								<input type="text" name="wpl_e2e_template_location" id="wpl-text-template_location" disabled value="<?php echo $wpl_template_location; ?>" class="text_input" style="background-color:#f5f5f5;" />
+								<input type="text" name="wpl_e2e_template_location" id="wpl-text-template_location" disabled value="<?php echo wple_esc_data( $wpl_template_location ); ?>" class="text_input" style="background-color:#f5f5f5;" />
 								<br class="clear" />
 							<?php endif; ?>
 
@@ -469,7 +478,7 @@
 					    <h2><?php echo __( 'Template Content', 'wp-lister-for-ebay' ); ?></h2>
 
 					    <div id="html-editor-wrapper">
-					    	<textarea name="wpl_e2e_tpl_html"><?php echo $wpl_html ?></textarea>
+					    	<textarea name="wpl_e2e_tpl_html"><?php echo esc_textarea( $wpl_html ) ?></textarea>
 					    	<div id="html_editor"></div>
 					    </div>
 					    <p><i><?php echo __( 'You have disabled the WYSIWYG editor.', 'wp-lister-for-ebay' ); ?></i></p>
@@ -480,7 +489,7 @@
 				    <h2><?php echo __( 'Stylesheet', 'wp-lister-for-ebay' ); ?></h2>
 
 				    <div id="css-editor-wrapper">
-				    	<textarea name="wpl_e2e_tpl_css"><?php echo $wpl_css ?></textarea>
+				    	<textarea name="wpl_e2e_tpl_css"><?php echo esc_textarea( $wpl_css ) ?></textarea>
 				    	<div id="styles_editor"></div>
 				    </div>
 				    <p>&nbsp;</p>
@@ -490,7 +499,7 @@
                             <h2>header.php</h2>
 
                             <div id="header-editor-wrapper">
-                                <textarea name="wpl_e2e_tpl_header"><?php echo $wpl_header ?></textarea>
+                                <textarea name="wpl_e2e_tpl_header"><?php echo esc_textarea( $wpl_header ) ?></textarea>
                                 <div id="header_editor"><?php #echo htmlspecialchars( $wpl_header ) ?></div>
                             </div>
                             <p>&nbsp;</p>
@@ -498,7 +507,7 @@
                             <h2>footer.php</h2>
 
                             <div id="footer-editor-wrapper">
-                                <textarea name="wpl_e2e_tpl_footer"><?php echo $wpl_footer ?></textarea>
+                                <textarea name="wpl_e2e_tpl_footer"><?php echo esc_textarea( $wpl_footer ) ?></textarea>
                                 <div id="footer_editor"></div>
                             </div>
                             <p>&nbsp;</p>
@@ -506,14 +515,14 @@
                             <h2>functions.php</h2>
 
                             <div id="functions-editor-wrapper">
-                                <textarea name="wpl_e2e_tpl_functions"><?php echo $wpl_functions ?></textarea>
+                                <textarea name="wpl_e2e_tpl_functions"><?php echo esc_textarea( $wpl_functions ) ?></textarea>
                                 <div id="functs_editor"></div>
                             </div>
                             <p>&nbsp;</p>
 
                             <h2>gallery_slider.php (new)</h2>
                             <div id="slider-editor-wrapper">
-                                <textarea name="wpl_e2e_tpl_slider"><?php echo $wpl_slider ?></textarea>
+                                <textarea name="wpl_e2e_tpl_slider"><?php echo esc_textarea( $wpl_slider ) ?></textarea>
                                 <div id="slider_editor"></div>
                             </div>
                             <p>&nbsp;</p>
@@ -521,7 +530,7 @@
                             <h2>thumbnails_nojs.php</h2>
 
                             <div id="thumbnails_nojs-editor-wrapper">
-                                <textarea name="wpl_e2e_tpl_thumbnails_nojs"><?php echo $wpl_thumbnails_nojs ?></textarea>
+                                <textarea name="wpl_e2e_tpl_thumbnails_nojs"><?php echo esc_textarea( $wpl_thumbnails_nojs ) ?></textarea>
                                 <div id="thumb2_editor"></div>
                             </div>
                             <p>&nbsp;</p>
@@ -529,7 +538,7 @@
 
                             <h2>thumbnails.php (legacy)</h2>
                             <div id="thumbnails-editor-wrapper">
-                                <textarea name="wpl_e2e_tpl_thumbnails"><?php echo $wpl_thumbnails ?></textarea>
+                                <textarea name="wpl_e2e_tpl_thumbnails"><?php echo esc_textarea( $wpl_thumbnails ) ?></textarea>
                                 <div id="thumbs_editor"></div>
                             </div>
                             <p>&nbsp;</p>
@@ -571,7 +580,7 @@
 					<div class="submit" style="padding-top: 0; float: right; display:none;">
                         <?php wp_nonce_field( 'wplister_save_template' ); ?>
 						<input type="hidden" name="action" value="wple_save_template" />
-						<input type="hidden" name="wpl_e2e_template_id" value="<?php echo $wpl_item['template_id']; ?>" />
+						<input type="hidden" name="wpl_e2e_template_id" value="<?php echo wple_esc_data( $wpl_item['template_id'] ); ?>" />
 						<input type="submit" value="<?php echo __( 'Save template', 'wp-lister-for-ebay' ); ?>" name="submit" class="button-primary">
 					</div>
 
@@ -591,7 +600,7 @@
 	<br style="clear:both;"/>
 
 	<?php if ( get_option('wplister_log_level') > 6 ): ?>
-	<pre><?php print_r($wpl_item); ?></pre>
+	<pre><?php echo wple_esc_data( $wpl_item ); ?></pre>
 	<?php endif; ?>
 
 	<?php if ( $wpl_disable_wysiwyg_editor == 1 ) : ?>

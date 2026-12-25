@@ -62,6 +62,7 @@ class ToolsPage extends WPL_Page {
 
 			// check_ebay_connection
 			if ( $_REQUEST['action'] == 'check_ebay_connection') {
+				check_admin_referer( 'e2e_tools_page' );
 				$msg = $this->checkEbayConnection();
 				return;
 			}
@@ -74,6 +75,7 @@ class ToolsPage extends WPL_Page {
 
 			// custom debug code
 			if ( $_REQUEST['action'] == 'wple_debug_1') {
+				check_admin_referer( 'e2e_tools_page' );
 				global $wpdb;
 
 				$post_title = 'this string is 256 characters long - which is 1 too many........................................................................................................................................................................................................';
@@ -116,10 +118,10 @@ class ToolsPage extends WPL_Page {
 					require_once( WPLE_PLUGIN_PATH . '/classes/core/WPL_InventoryCheck.php' );
 
 					$ic = new WPL_InventoryCheck();
-					$mode            = isset( $_REQUEST['mode'] )   		 ? wple_clean($_REQUEST['mode'])   			: 'published';
-					$prices          = isset( $_REQUEST['prices'] ) 		 ? wple_clean($_REQUEST['prices']) 			: false;
-					$mark_as_changed = isset( $_REQUEST['mark_as_changed'] ) ? wple_clean($_REQUEST['mark_as_changed'])	: false;
-					$step            = isset( $_REQUEST['step']   ) 		 ? wple_clean($_REQUEST['step'])   			: 0;
+					$mode            = isset( $_REQUEST['mode'] )   		 ? sanitize_key($_REQUEST['mode'])   			: 'published';
+					$prices          = isset( $_REQUEST['prices'] ) 		 ? sanitize_key($_REQUEST['prices']) 			: false;
+					$mark_as_changed = isset( $_REQUEST['mark_as_changed'] ) ? sanitize_key($_REQUEST['mark_as_changed'])	: false;
+					$step            = isset( $_REQUEST['step']   ) 		 ? absint($_REQUEST['step'])   			: 0;
 					$batch_size      = get_option( 'wplister_inventory_check_batch_size', 200 );
 
 					// check new batch of items
@@ -159,8 +161,8 @@ class ToolsPage extends WPL_Page {
 					require_once( WPLE_PLUGIN_PATH . '/classes/core/WPL_InventoryCheck.php' );
 
 					$ic = new WPL_InventoryCheck();
-					$mark_as_changed = isset( $_REQUEST['mark_as_changed'] ) ? wple_clean($_REQUEST['mark_as_changed'])	: false;
-					$step            = isset( $_REQUEST['step']   ) 		 ? wple_clean($_REQUEST['step'])   			: 0;
+					$mark_as_changed = isset( $_REQUEST['mark_as_changed'] ) ? sanitize_key($_REQUEST['mark_as_changed'])	: false;
+					$step            = isset( $_REQUEST['step']   ) 		 ? absint($_REQUEST['step'])   			: 0;
 					$batch_size      = get_option( 'wplister_inventory_check_batch_size', 200 );
 
 					// check new batch of items
@@ -200,7 +202,7 @@ class ToolsPage extends WPL_Page {
 					require_once( WPLE_PLUGIN_PATH . '/classes/core/WPL_InventoryCheck.php' );
 					$ic = new WPL_InventoryCheck();
 
-                    $step            = isset( $_REQUEST['step']   ) 		 ? wple_clean($_REQUEST['step'])   			: 0;
+                    $step            = isset( $_REQUEST['step']   ) 		 ? absint($_REQUEST['step'])   			: 0;
                     $batch_size      = get_option( 'wplister_inventory_check_batch_size', 200 );
 
                     // check new batch of items
@@ -282,7 +284,7 @@ class ToolsPage extends WPL_Page {
 				// update shipped time from orders
                 if ( $_REQUEST['action'] == 'update_orders_shipped_time' ) {
 				    $om              = new EbayOrdersModel();
-                    $step            = isset( $_REQUEST['step'] ) ? wple_clean($_REQUEST['step']) : 0;
+                    $step            = isset( $_REQUEST['step'] ) ? absint($_REQUEST['step']) : 0;
                     $batch_size      = get_option( 'wplister_inventory_check_batch_size', 200 );
 
                     EbayController::loadEbayClasses();
@@ -359,14 +361,14 @@ class ToolsPage extends WPL_Page {
 
 						if ( $minted ) {
 							$account = WPLE_eBayAccount::getAccount( $account->id );
-							$msg  = sprintf( __( 'Your eBay account %s uses OAuth. A fresh access token was just obtained from eBay, so your connection is working.', 'wp-lister-for-ebay' ), $account->title );
+							$msg  = sprintf( __( 'Your eBay account %s uses OAuth. A fresh access token was just obtained from eBay, so your connection is working.', 'wp-lister-for-ebay' ), wple_esc_data( $account->title ) );
 							if ( $account->refresh_token_expiry ) {
 								$msg .= ' ' . sprintf( __( 'You will need to reconnect this account on %s (in %s).', 'wp-lister-for-ebay' ), $account->refresh_token_expiry, human_time_diff( strtotime( $account->refresh_token_expiry ) ) );
 							}
 							$this->showMessage( $msg );
 						} else {
 							$refresh_url = 'admin.php?page=wplister-settings&tab=accounts&action=wple_edit_account&ebay_account=' . $account->id;
-							$msg  = sprintf( __( 'Could not obtain a fresh access token for your eBay account %s. Please reconnect this account.', 'wp-lister-for-ebay' ), $account->title );
+							$msg  = sprintf( __( 'Could not obtain a fresh access token for your eBay account %s. Please reconnect this account.', 'wp-lister-for-ebay' ), wple_esc_data( $account->title ) );
 							$msg .= ' &nbsp; <a href="'.$refresh_url.'" class="button button-primary">' . __( 'Refresh Token', 'wp-lister-for-ebay' ) . '</a>';
 							$this->showMessage( $msg, true );
 						}
@@ -396,7 +398,7 @@ class ToolsPage extends WPL_Page {
 					$UserID = $this->EC->GetUser();
 					$this->EC->GetUserPreferences();
 					$this->EC->closeEbay();
-					$this->showMessage( __( 'Your UserID is', 'wp-lister-for-ebay' ) . ' ' . $UserID );
+					$this->showMessage( __( 'Your UserID is', 'wp-lister-for-ebay' ) . ' ' . wple_esc_data( $UserID ) );
 				}
 
 				// GetNotificationPreferences
@@ -404,35 +406,35 @@ class ToolsPage extends WPL_Page {
 					$this->initEC();
 					$debug = $this->EC->GetNotificationPreferences();
 					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.print_r($debug,1).'</pre>' );
+					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
 				}
 				// EnableUserNotificationPreferences
 				if ( $_REQUEST['action'] == 'EnableUserNotificationPreferences') {
 					$this->initEC();
 					$debug = $this->EC->SetUserNotificationPreferences( 'Enable' );
 					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.print_r($debug,1).'</pre>' );
+					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
 				}
 				// DisableUserNotificationPreferences
 				if ( $_REQUEST['action'] == 'DisableUserNotificationPreferences') {
 					$this->initEC();
 					$debug = $this->EC->SetUserNotificationPreferences( 'Disable' );
 					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.print_r($debug,1).'</pre>' );
+					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
 				}
 				// ResetNotificationPreferences
 				if ( $_REQUEST['action'] == 'ResetNotificationPreferences') {
 					$this->initEC();
 					$debug = $this->EC->ResetNotificationPreferences();
 					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.print_r($debug,1).'</pre>' );
+					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
 				}
 				// GetNotificationsUsage
 				if ( $_REQUEST['action'] == 'GetNotificationsUsage') {
 					$this->initEC();
 					$debug = $this->EC->GetNotificationsUsage();
 					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.print_r($debug,1).'</pre>' );
+					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
 				}
 
 				// update_ebay_transactions
@@ -491,7 +493,7 @@ class ToolsPage extends WPL_Page {
                 if ( $_REQUEST['action'] == 'wple_clean_policies' ) {
                     $lm = new ListingsModel();
 
-                    $step            = isset( $_REQUEST['step']   ) ? wple_clean($_REQUEST['step']) : 0;
+                    $step            = isset( $_REQUEST['step']   ) ? absint($_REQUEST['step']) : 0;
                     $batch_size      = 200;
 
                     // run cleaner
@@ -666,8 +668,8 @@ class ToolsPage extends WPL_Page {
 	public function viewLogfile() {
 
 		echo "<pre>";
-		echo readfile( WPLE()->logger->file );
-		echo "<br>logfile: " . WPLE()->logger->file . "<br>";
+		if ( is_readable( WPLE()->logger->file ) ) echo wple_esc_data( file_get_contents( WPLE()->logger->file ) );
+		echo "<br>logfile: " . wple_esc_data( WPLE()->logger->file ) . "<br>";
 		echo "</pre>";
 
 	}
@@ -1146,18 +1148,18 @@ class ToolsPage extends WPL_Page {
 
 			// get column data
 			$post_id = $item['post_id'];
-			$ebay_id = $item['ebay_id'];
+			$ebay_id = wple_esc_data( $item['ebay_id'] );
 			$width   = $item['width'];
 			$height  = $item['height'];
-			$file    = $item['file'];
+			$file    = wple_esc_data( $item['file'] );
 			$url     = $item['url'];
-			$title   = ProductWrapper::getProductTitle( $item['post_id'] );
+			$title   = wple_esc_data( ProductWrapper::getProductTitle( $item['post_id'] ) );
 
 			// build links
 			$ebay_url = $item['ViewItemURL'] ? $item['ViewItemURL'] : $ebay_url = 'http://www.ebay.com/itm/'.$ebay_id;
-			$ebay_link = '<a href="'.$ebay_url.'" target="_blank">'.$ebay_id.'</a>';
+			$ebay_link = '<a href="'.esc_url( $ebay_url ).'" target="_blank">'.$ebay_id.'</a>';
 			$edit_link = '<a href="post.php?action=edit&post='.$post_id.'" target="_blank">'.$title.'</a>';
-			$file_link = '<a href="'.$url.'" target="_blank">'.$file.'</a>';
+			$file_link = '<a href="'.esc_url( $url ).'" target="_blank">'.$file.'</a>';
 
 			// build table row
 			$msg .= "<tr>";
@@ -1325,7 +1327,7 @@ class ToolsPage extends WPL_Page {
     		$success = true;
     	} elseif ( is_wp_error( $response ) ) {
     		$details  = 'wp_remote_get() failed to connect to ' . $url . '<br>';
-    		$details .= 'Error:' . ' ' . $response->get_error_message() . '<br>';
+    		$details .= 'Error:' . ' ' . wple_esc_data( $response->get_error_message() ) . '<br>';
     		// $details .= 'Please contact your hosting provider.<br>';
     		$this->addLogMessage( 'Connection to '.$display_url.' failed', false, $details );
     		$success = false;

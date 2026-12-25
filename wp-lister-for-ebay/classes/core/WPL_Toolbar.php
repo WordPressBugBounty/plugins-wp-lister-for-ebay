@@ -239,7 +239,7 @@ class WPLister_Toolbar  {
 
 				$args = array(
 					'id'    => 'wplister_view_on_ebay_'.$listing->id,
-					'title' => '#'.$listing->ebay_id . ': ' . $listing->auction_title,
+					'title' => wple_esc_data( '#'.$listing->ebay_id . ': ' . $listing->auction_title ),
 					'href'  => $listing->ViewItemURL,
 					'parent'  => 'wplister_view_on_ebay',
 					'meta'  => array('target' => '_blank', 'class' => 'wplister-toolbar-link')
@@ -294,7 +294,7 @@ class WPLister_Toolbar  {
 			$url = admin_url( 'admin.php?page=wplister&action=wpl_prepare_single_listing&product_id='.$post_id.'&profile_id='.$profile_id .'&_wpnonce='. wp_create_nonce( 'wplister_prepare_single_listing' ) );
 			$args = array(
 				'id'    => 'wplister_list_on_ebay_'.$profile['profile_id'],
-				'title' => $profile['profile_name'],
+				'title' => wple_esc_data( $profile['profile_name'] ),
 				'href'  => $url,
 				'parent'  => 'wplister_tb_prepare_listing',
 				'meta'  => array('class' => 'wplister-toolbar-page')

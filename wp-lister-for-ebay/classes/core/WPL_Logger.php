@@ -21,8 +21,6 @@ class WPL_Logger{
 		$uploads = wp_upload_dir();
 		$uploaddir = $uploads['basedir'];
 		$logdir = $uploaddir . '/wp-lister/logs';
-		$logfile = $logdir.'/'. date( 'Y-m-d' ) .'.log';
-		$oldfile = $logdir.'/wplister-old.log';
 
         $this->log_dir  = $logdir;
 
@@ -33,23 +31,45 @@ class WPL_Logger{
 
 
 		} else {
-			// rotate logfile if greater than 50mb
-			/*if ( file_exists($logfile) && filesize($logfile) > 50*1024*1024 ) {
-				if ( file_exists($oldfile) ) unlink( $oldfile );
-				rename( $logfile, $oldfile );
-			}*/
+			$rotated = false;
 
 			if ( $file ) {
 				$this->file = $file;
 			} else {
 				// make sure logfile exists
 				if ( !is_dir($logdir) ) mkdir($logdir);
+				$this->protectLogDir();
+
+				// The file names carry a random key that is stored in the options table. They used
+				// to be just the date (2026-11-28.log) below the public uploads folder, and the
+				// .htaccess written by protectLogDir() only works on Apache: on nginx anyone who
+				// knew the plugin could download /wp-content/uploads/wp-lister/logs/<date>.log -
+				// buyer names and addresses, order and listing data, admin request URLs.
+				$key     = self::getFileKey();
+				$logfile = $logdir.'/'. date( 'Y-m-d' ) .'-'. $key .'.log';
+				$oldfile = $logdir.'/wplister-old-'. $key .'.log';
+				$this->renameLegacyLogFiles( $key );
+
+				// cap a single day's logfile. 78d70f63e swapped size rotation for
+				// date-based files plus delete_old_logs(), which bounds how *many*
+				// files we keep but not how *big* one of them gets - a store left
+				// on debug grows one file without limit.
+				$max_size = apply_filters( 'wplister_log_max_filesize', 50*1024*1024 );
+				if ( $max_size && file_exists($logfile) && filesize($logfile) > $max_size ) {
+					if ( file_exists($oldfile) ) @unlink( $oldfile );
+					$rotated = @rename( $logfile, $oldfile );
+				}
 
 				//if ( !file_exists($logfile) ) touch($logfile);
 				if ( !file_exists($logfile) ) file_put_contents( $logfile, '' );
 				$this->file      = $logfile;
 			}
 			$this->strdate = 'Y/m/d H:i:s';
+
+			// a logfile that starts mid-sentence is a support trap - say why it does
+			if ( $rotated ) {
+				$this->info( '*** Logfile exceeded the size limit and was rotated to '. basename( $oldfile ) .' - that file is removed by the next daily cleanup run.' );
+			}
 			// $this->debug('Start Session:'.print_r($_SERVER,1));
 
 			$action = isset( $_REQUEST['action'] ) ? sanitize_key($_REQUEST['action']) : '';
@@ -63,7 +83,7 @@ class WPL_Logger{
 			if ( ( isset( $_SERVER['REQUEST_METHOD'] ) && $_SERVER['REQUEST_METHOD'] == 'POST' ) || is_admin() ) {
 				$this->info( 
 					$_SERVER['REQUEST_METHOD'] . ': ' . 
-					$_SERVER['QUERY_STRING'] . ' - ' . 
+					wple_log_excerpt( $_SERVER['QUERY_STRING'], 2000 ) . ' - ' . 
 					( isset( $_POST['action'] ) ? sanitize_key($_POST['action']) : '' ) .' - '. 
 					( isset( $_POST['do']     ) ? sanitize_key($_POST['do'])     : '' )  
 				);
@@ -145,13 +165,63 @@ class WPL_Logger{
 		$this->debug("*** I spent $msec ms in total to '$key'");
 	}
 
+	/**
+	 * Random part of the log file names, created once per site.
+	 * Not wp_hash(): the logger can be constructed before pluggable.php is loaded.
+	 *
+	 * @return string 24 hex characters
+	 */
+	public static function getFileKey() {
+		$key = get_option( 'wple_log_file_key' );
+
+		if ( ! is_string( $key ) || ! preg_match( '/^[0-9a-f]{24}$/', $key ) ) {
+			try {
+				$key = bin2hex( random_bytes( 12 ) );
+			} catch ( Exception $e ) {
+				$key = substr( hash( 'sha256', uniqid( (string) mt_rand(), true ) . microtime() ), 0, 24 );
+			}
+			update_option( 'wple_log_file_key', $key );
+		}
+
+		return $key;
+	}
+
+	/**
+	 * Give log files written by older versions (2026-11-28.log, wplister-old.log) their keyed
+	 * name, so the guessable ones do not stay downloadable until the daily cleanup removes them.
+	 */
+	private function renameLegacyLogFiles( $key ) {
+		$legacy = glob( $this->log_dir . '/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].log' );
+		if ( ! is_array( $legacy ) ) $legacy = array();
+		if ( file_exists( $this->log_dir . '/wplister-old.log' ) ) $legacy[] = $this->log_dir . '/wplister-old.log';
+
+		foreach ( $legacy as $file ) {
+			$base   = basename( $file, '.log' );
+			$target = $this->log_dir . '/' . $base . '-' . $key . '.log';
+
+			// today's keyed file may exist already - never overwrite it, keep the old content next to it
+			if ( file_exists( $target ) ) {
+				$target = $this->log_dir . '/' . $base . '-' . $key . '-older.log';
+			}
+
+			// not moved (a parallel request was faster, or the target is taken as well):
+			// a guessable log file must not stay where it is
+			if ( file_exists( $target ) || ! @rename( $file, $target ) ) {
+				if ( file_exists( $file ) ) @unlink( $file );
+			}
+		}
+	}
+
     public function delete_old_logs( $days_to_keep ) {
 	    $this->info( 'Running delete_old_logs ('. $days_to_keep .' days)' );
 	    $files = glob( $this->log_dir .'/*.log' );
 	    $now_ts  = time();
 
 	    foreach ( $files as $file ) {
-	        $date = current( explode( '.log', basename( $file ) ) );
+	        // file names start with the date: 2026-11-28-<key>.log (2026-11-28.log before 3.8.21).
+	        // Anything else (the rotated wplister-old-<key>.log) has no date and counts as old.
+	        $date = substr( basename( $file ), 0, 10 );
+	        if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) $date = '1970-01-01';
 	        $age = ( $now_ts - strtotime( $date ) ) / 86400;
 
 	        if ( $date && $age > $days_to_keep ) {
@@ -173,13 +243,32 @@ class WPL_Logger{
         $this->info( str_repeat("=", 50) );
     }
 
+	// keep the log directory out of reach on Apache, and stop directory listings everywhere
+	private function protectLogDir() {
+		if ( ! is_dir( $this->log_dir ) ) return;
+
+		$htaccess = $this->log_dir . '/.htaccess';
+		if ( ! file_exists( $htaccess ) ) {
+			file_put_contents( $htaccess, "deny from all\n" );
+		}
+
+		$index = $this->log_dir . '/index.php';
+		if ( ! file_exists( $index ) ) {
+			file_put_contents( $index, "<?php // Silence is golden.\n" );
+		}
+	}
+
     private function deleteLogs( $delete_dir = false ) {
-        $files = glob( $this->log_dir . '*.log', GLOB_MARK );
+        $files = glob( $this->log_dir . '/*.log', GLOB_MARK );
         foreach ( $files as $file ) {
             @unlink( $file );
         }
 
         if ( $delete_dir ) {
+            // the guards written by protectLogDir() would otherwise make rmdir() fail
+            foreach ( array( '/.htaccess', '/index.php' ) as $guard ) {
+                if ( file_exists( $this->log_dir . $guard ) ) @unlink( $this->log_dir . $guard );
+            }
             rmdir( $this->log_dir );
         }
     }

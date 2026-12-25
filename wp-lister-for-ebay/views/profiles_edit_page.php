@@ -41,7 +41,7 @@
 	<div id="titlediv" style="margin-top:10px; margin-bottom:5px; width:60%">
 		<div id="titlewrap">
 			<label class="hide-if-no-js" style="visibility: hidden; " id="title-prompt-text" for="title">Enter title here</label>
-			<input type="text" name="wpl_e2e_profile_name" size="30" tabindex="1" value="<?php echo $wpl_item['profile_name']; ?>" id="title" autocomplete="off">
+			<input type="text" name="wpl_e2e_profile_name" size="30" tabindex="1" value="<?php echo wple_esc_data( $wpl_item['profile_name'] ); ?>" id="title" autocomplete="off">
 		</div>
 	</div>
 	-->
@@ -158,7 +158,7 @@
 										<?php if ( isset($item_details['condition_id']) && $item_details['condition_id'] == $condition_id ) : ?>
 											selected="selected"
 										<?php endif; ?>
-										><?php echo $desc ?></option>
+										><?php echo wple_esc_data( $desc ) ?></option>
 								<?php endforeach; ?>
 							<?php elseif ( $wpl_available_conditions == 'none' ) : ?>
 								<option value="none" selected="selected"><?php echo __( 'none', 'wp-lister-for-ebay' ); ?></option>
@@ -188,7 +188,7 @@
 						                            <?php if ( @$item_details['condition_description'] == $condition_desc_id ) : ?>
                                                         selected="selected"
 						                            <?php endif; ?>
-                                                ><?php echo $desc ?></option>
+                                                ><?php echo wple_esc_data( $desc ) ?></option>
 				                            <?php endforeach; ?>
                                         </select>
 		                            <?php else: ?>
@@ -234,7 +234,7 @@
 				                            <?php if ( @$item_details['professional_grader'] == $grader_id ) : ?>
                                                 selected="selected"
 				                            <?php endif; ?>
-                                        ><?php echo $grader_name ?></option>
+                                        ><?php echo wple_esc_data( $grader_name ) ?></option>
 		                            <?php endforeach; ?>
                                 </select>
 
@@ -252,7 +252,7 @@
 				                            <?php if ( @$item_details['grade'] == $grade_id ) : ?>
                                                 selected="selected"
 				                            <?php endif; ?>
-                                        ><?php echo $grade_name ?></option>
+                                        ><?php echo wple_esc_data( $grade_name ) ?></option>
 		                            <?php endforeach; ?>
                                 </select>
 
@@ -278,7 +278,7 @@
 										<?php if ( $item_details['dispatch_time'] == $dispatch_time ) : ?>
 											selected="selected"
 										<?php endif; ?>
-										><?php echo $desc ?></option>
+										><?php echo wple_esc_data( $desc ) ?></option>
 								<?php endforeach; ?>
 							<?php else: ?>
 								<option value="">-- <?php echo __( 'Please select', 'wp-lister-for-ebay' ); ?> --</option>
@@ -335,7 +335,7 @@
 													<?php if ( is_array( $service ) && is_array( $opt ) && @$service['payment_name'] == @$opt['payment_name'] ) : ?>
 														selected="selected"
 													<?php endif; ?>
-													><?php echo $opt['payment_description'] ?></option>
+													><?php echo wple_esc_data( $opt['payment_description'] ) ?></option>
 											<?php endforeach; ?>
 										</select>
 									</td><td align="right">
@@ -372,7 +372,7 @@
 								<?php echo __( 'Cash on delivery fee', 'wp-lister-for-ebay' ); ?>
                                 <?php wplister_tooltip(__('Provide the additional fee you want to charge for cash on delivery.', 'wp-lister-for-ebay')) ?>
 							</label>
-							<input type="text" name="wpl_e2e_cod_cost" id="wpl-text-cod_cost" value="<?php echo @$item_details['cod_cost']; ?>" class="text_input" />
+							<input type="text" name="wpl_e2e_cod_cost" id="wpl-text-cod_cost" value="<?php echo wple_esc_data( @$item_details['cod_cost'] ); ?>" class="text_input" />
 							<br class="clear" />
 							<?php endif; ?>
 
@@ -382,7 +382,7 @@
 														Sellers usually use this field to specify payment instructions, how soon the item will shipped, feedback instructions, and other reminders that the buyer should be aware of when they bid on or buy an item.<br>
 														Note: eBay only allows a maximum of 500 characters.', 'wp-lister-for-ebay' )) ?>
 							</label>
-							<textarea name="wpl_e2e_payment_instructions" id="wpl-text-payment_instructions" class="textarea"><?php echo stripslashes( $item_details['payment_instructions'] ?? '' ); ?></textarea>
+							<textarea name="wpl_e2e_payment_instructions" id="wpl-text-payment_instructions" class="textarea"><?php echo esc_textarea( stripslashes( $item_details['payment_instructions'] ?? '' ) ); ?></textarea>
 							<br class="clear" />
 
 							<?php if ( isset( $wpl_seller_payment_profiles ) && is_array( $wpl_seller_payment_profiles ) ): ?>
@@ -393,11 +393,11 @@
 							<select id="wpl-text-seller_payment_profile_id" name="wpl_e2e_seller_payment_profile_id" class=" required-entry select">
 								<option value="">-- <?php echo __( 'no policy', 'wp-lister-for-ebay' ); ?> --</option>
 								<?php foreach ($wpl_seller_payment_profiles as $seller_profile ) : ?>
-									<option value="<?php echo $seller_profile->ProfileID ?>" 
+									<option value="<?php echo wple_esc_data( $seller_profile->ProfileID ) ?>" 
 										<?php if ( isset( $item_details['seller_payment_profile_id'] ) && $item_details['seller_payment_profile_id'] == $seller_profile->ProfileID ) : ?>
 											selected="selected"
 										<?php endif; ?>
-										><?php echo $seller_profile->ProfileName . ' - ' . $seller_profile->ShortSummary ?></option>
+										><?php echo wple_esc_data( $seller_profile->ProfileName . ' - ' . $seller_profile->ShortSummary ) ?></option>
 								<?php endforeach; ?>
 							</select>
 							<br class="clear" />
@@ -436,7 +436,7 @@
 										<?php if ( $item_details['returns_within'] == $option_id ) : ?>
 											selected="selected"
 										<?php endif; ?>
-										><?php echo $desc ?></option>
+										><?php echo wple_esc_data( $desc ) ?></option>
 								<?php endforeach; ?>
 							<?php else: ?>
 								<option value="">-- <?php echo __( 'not specified', 'wp-lister-for-ebay' ); ?> --</option>
@@ -459,7 +459,7 @@
 										<?php if ( isset( $item_details['ShippingCostPaidBy'] ) && $item_details['ShippingCostPaidBy'] == $option_id ) : ?>
 											selected="selected"
 										<?php endif; ?>
-										><?php echo $desc ?></option>
+										><?php echo wple_esc_data( $desc ) ?></option>
 								<?php endforeach; ?>
 							<?php else: ?>
 								<option value="">-- <?php echo __( 'not specified', 'wp-lister-for-ebay' ); ?> --</option>
@@ -505,7 +505,7 @@
 								<?php echo __( 'Returns description', 'wp-lister-for-ebay' ); ?>
                                 <?php wplister_tooltip(__('A detailed description of your return policy.<br>eBay uses this text string as-is in the Return Policy section of the View Item page. Avoid HTML. Maximum length: 5000 characters', 'wp-lister-for-ebay')) ?>
 							</label>
-							<textarea name="wpl_e2e_returns_description" id="wpl-text-returns_description" maxlength="5000" class="textarea"><?php echo stripslashes( $item_details['returns_description'] ?? '' ); ?></textarea>
+							<textarea name="wpl_e2e_returns_description" id="wpl-text-returns_description" maxlength="5000" class="textarea"><?php echo esc_textarea( stripslashes( $item_details['returns_description'] ?? '' ) ); ?></textarea>
 							<br class="clear" />
 
 							</div>
@@ -518,11 +518,11 @@
 							<select id="wpl-text-seller_return_profile_id" name="wpl_e2e_seller_return_profile_id" class=" required-entry select">
 								<option value="">-- <?php echo __( 'no policy', 'wp-lister-for-ebay' ); ?> --</option>
 								<?php foreach ($wpl_seller_return_profiles as $seller_profile ) : ?>
-									<option value="<?php echo $seller_profile->ProfileID ?>" 
+									<option value="<?php echo wple_esc_data( $seller_profile->ProfileID ) ?>" 
 										<?php if ( isset( $item_details['seller_return_profile_id'] ) && $item_details['seller_return_profile_id'] == $seller_profile->ProfileID ) : ?>
 											selected="selected"
 										<?php endif; ?>
-										><?php echo $seller_profile->ProfileName . ' - ' . $seller_profile->ShortSummary ?></option>
+										><?php echo wple_esc_data( $seller_profile->ProfileName . ' - ' . $seller_profile->ShortSummary ) ?></option>
 								<?php endforeach; ?>
 							</select>
 							<br class="clear" />
@@ -576,31 +576,31 @@
         </div>
     </div>
 
-    <script src="<?php echo WPLE_PLUGIN_URL; ?>js/classes/GPSR.js"></script>
+    <script src="<?php echo WPLE_PLUGIN_URL; ?>js/classes/GPSR.js?ver=<?php echo WPLE_PLUGIN_VERSION; ?>"></script>
 
     <input type="hidden" id="disable_popups" value="<?php echo esc_attr(get_option( 'wplister_disable_profile_popup_errors', 0 )); ?>" />
 
 	<script type="text/javascript">
         const gpsr_custom_manufacturer = false;
         const gpsr_custom_responsible_persons = false;
-        const condition_descriptions = <?php echo json_encode( $wpl_conditions_and_descriptions); ?>;
-        const condition_descriptors = <?php echo json_encode( $wpl_condition_descriptor_fields ); ?>;
-        const conditions = <?php echo json_encode( $wpl_available_conditions); ?>;
+        const condition_descriptions = <?php echo json_encode( $wpl_conditions_and_descriptions, JSON_HEX_TAG); ?>;
+        const condition_descriptors = <?php echo json_encode( $wpl_condition_descriptor_fields, JSON_HEX_TAG ); ?>;
+        const conditions = <?php echo json_encode( $wpl_available_conditions, JSON_HEX_TAG); ?>;
 
         <?php
         // get item conditions as json
         $conditions = !empty( $wpl_item['category_conditions'] ) ? unserialize( @$wpl_item['category_conditions'] ) : [];
         ?>
-        let CategoryConditionsData = <?php echo json_encode( $conditions ) ?>;
+        let CategoryConditionsData = <?php echo json_encode( $conditions, JSON_HEX_TAG ) ?>;
         let wpl_CategoryConditionsNonce = '<?php echo wp_create_nonce( 'wple_getCategoryConditions' ) ?>';
         let wpl_EditProfileNonce = '<?php echo wp_create_nonce( 'wple_edit_profile' ); ?>';
 
         //let wpl_site_id    = '<?php echo $wpl_site_id ?>';
         //let wpl_account_id = '<?php echo $wpl_account_id ?>';
 	</script>
-    <script src="<?php echo WPLE_PLUGIN_URL; ?>js/classes/ProfileEditor.js"></script>
+    <script src="<?php echo WPLE_PLUGIN_URL; ?>js/classes/ProfileEditor.js?ver=<?php echo WPLE_PLUGIN_VERSION; ?>"></script>
 
 	<?php if ( get_option('wplister_log_level') > 6 ): ?>
-        <pre><?php print_r($wpl_item); ?></pre>
+        <pre><?php echo wple_esc_data( $wpl_item ); ?></pre>
 	<?php endif; ?>
 </div>

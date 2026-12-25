@@ -58,7 +58,7 @@
 					Your server seems to block outgoing connections. You need to contact your hosting provider.
 				<?php endif; ?>
 			</p>
-			<!--<pre><?php print_r( $wpl_results ) ?></pre>-->
+			<!--<pre><?php echo wple_esc_data( $wpl_results ) ?></pre>-->
 		</div>
 	<?php endif; ?>
 
@@ -88,7 +88,7 @@
 							echo "<br>PHP was shut down. Log file has been written to: $filename"; 
 						}
 
-						echo "<br>Last error: ".print_r($error,1)."<br>"; 
+						echo "<br>Last error: ".htmlspecialchars( print_r( $error, true ), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' )."<br>"; 
 					}
 
 					// register shutdown handler
@@ -132,7 +132,7 @@
 		<div id="message" class="updated" style="display:block !important;">
 			<p>
 				Shutdown log record:
-				<pre><?php echo file_get_contents( WP_CONTENT_DIR . '/uploads/wplister_shutdown.log' ) ?></pre>
+				<pre><?php echo wple_esc_data( file_get_contents( WP_CONTENT_DIR . '/uploads/wplister_shutdown.log' ) ) ?></pre>
 				<!-- <a href="<?php echo $wpl_form_action ?>&action=wpl_clear_shutdown_log">clear log</a> -->
 				<form method="post" action="<?php echo $wpl_form_action; ?>">
 					<?php wp_nonce_field( 'e2e_tools_page' ); ?>
@@ -420,7 +420,7 @@
 	<br style="clear:both;"/>
 
 	<?php if ( get_option('wplister_log_level') > 5 ): ?>
-		<pre><?php print_r($wpl_debug); ?></pre>
+		<pre><?php echo wple_esc_data( $wpl_debug ); ?></pre>
 	<?php endif; ?>
 
 
@@ -429,7 +429,7 @@
 		<?php if( extension_loaded('curl') ) : ?>
 			cURL extension is loaded
 			<pre>
-				<?php $curl_version = curl_version(); print_r($curl_version) ?>
+				<?php $curl_version = curl_version(); echo wple_esc_data( $curl_version ) ?>
 			</pre>
 
 		<?php else: ?>
@@ -463,8 +463,8 @@
 		<table>
 			<?php foreach ($mysql_variables as $var) : ?>
 				<tr>
-					<td><?php echo $var->Variable_name ?></td>
-					<td><?php echo $var->Value ?></td>
+					<td><?php echo wple_esc_data( $var->Variable_name ) ?></td>
+					<td><?php echo wple_esc_data( $var->Value ) ?></td>
 				</tr>
 			<?php endforeach; ?>
 		</table>

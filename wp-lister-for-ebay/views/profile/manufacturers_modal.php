@@ -13,13 +13,13 @@
         foreach ( $manufacturers as $row ):
     ?>
         <div class="address">
-            <div class="id">ID: <?php echo $row->getId(); ?></div>
-            <h4><?php echo $row->getCompany(); ?></h4>
-            <p><?php echo $row->getStreet1() .' '. $row->getStreet2() .', '. $row->getCity() .' '. $row->getState() .', '. $row->getCountry(); ?></p>
-            <p><?php echo $row->getPhone() .' / '. $row->getEmail(); ?></p>
+            <div class="id">ID: <?php echo wple_esc_data( $row->getId() ); ?></div>
+            <h4><?php echo wple_esc_data( $row->getCompany() ); ?></h4>
+            <p><?php echo wple_esc_data( $row->getStreet1() .' '. $row->getStreet2() .', '. $row->getCity() .' '. $row->getState() .', '. $row->getCountry() ); ?></p>
+            <p><?php echo wple_esc_data( $row->getPhone() .' / '. $row->getEmail() ); ?></p>
             <p>
-                <a class="edit-manufacturer" data-id="<?php echo $row->getId(); ?>" href="#">Edit</a> |
-                <a class="delete delete-manufacturer" data-id="<?php echo $row->getId(); ?>" href="#">Delete</a>
+                <a class="edit-manufacturer" data-id="<?php echo wple_esc_data( $row->getId() ); ?>" href="#">Edit</a> |
+                <a class="delete delete-manufacturer" data-id="<?php echo wple_esc_data( $row->getId() ); ?>" href="#">Delete</a>
             </p>
         </div>
         <div class="clear"></div>

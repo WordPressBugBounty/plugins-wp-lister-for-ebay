@@ -210,15 +210,15 @@ class TransactionsPage extends WPL_Page {
 
 					// build table row
 					$msg .= "<tr>";
-					$msg .= "<td>".$txn['date_created']."</td>";
-					$msg .= "<td style='color:$color_id'>".$txn['transaction_id']."</td>";
-					$msg .= "<td>".$txn['order_id']."</td>";
-					$msg .= "<td>".$txn['LastTimeModified']."</td>";
-					$msg .= "<td>".$txn['quantity']."</td>";
-					$msg .= "<td>".$txn['item_id']."</td>";
+					$msg .= "<td>".wple_esc_data( $txn['date_created'] )."</td>";
+					$msg .= "<td style='color:$color_id'>".wple_esc_data( $txn['transaction_id'] )."</td>";
+					$msg .= "<td>".wple_esc_data( $txn['order_id'] )."</td>";
+					$msg .= "<td>".wple_esc_data( $txn['LastTimeModified'] )."</td>";
+					$msg .= "<td>".wple_esc_data( $txn['quantity'] )."</td>";
+					$msg .= "<td>".wple_esc_data( $txn['item_id'] )."</td>";
 					$msg .= "<td>".$reduced_product_id."</td>";
 					$msg .= "<td>".$new_stock_value."</td>";
-					$msg .= "<td style='color:$color_status'>".$txn['CompleteStatus']."</td>";
+					$msg .= "<td style='color:$color_status'>".wple_esc_data( $txn['CompleteStatus'] )."</td>";
 					$msg .= "<td>".$actions."</td>";
 					$msg .= "</tr>";
 

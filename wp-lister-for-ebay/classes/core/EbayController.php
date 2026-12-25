@@ -162,7 +162,7 @@ class EbayController {
 
         if ( is_wp_error( $response ) ) {
             WPLE()->logger->error( 'Error: '. $response->get_error_message() );
-            wple_show_message( 'Error fetching token. Auth Server said '. $response->get_error_message() .'. Please Connect with eBay again.' );
+            wple_show_message( 'Error fetching token. Auth Server said '. wple_esc_data( $response->get_error_message() ) .'. Please Connect with eBay again.' );
             return false;
         }
 
@@ -186,11 +186,15 @@ class EbayController {
         WPLE()->logger->info('getOAuthAccessToken');
         $sandbox = ($sandbox) ? 1 : 0;
         $action = $mint_token ? 'mint_access_token' : 'get_access_token';
-        $response = wp_remote_get(
-            'https://auth.wplister.com/ebay-oauth/?action='.$action.'&key='. urlencode( $refresh_token ) .'&test='. $sandbox,
+        // The refresh token (or auth code) travels in the POST body, not in the URL, so it never shows up
+        // in web server or proxy access logs. The relay still accepts the old ?key= for older versions.
+        $response = wp_remote_post(
+            'https://auth.wplister.com/ebay-oauth/?action='.$action.'&test='. $sandbox,
             array(
                 'sslverify' => self::authRelaySslVerify(),
-                'timeout'   => 15
+                'timeout'   => 15,
+                'headers'   => array( 'X-WPLE-Token-Transport' => 'body' ),
+                'body'      => array( 'key' => $refresh_token ),
             )
         );
         $body = json_decode( wp_remote_retrieve_body( $response ) );
@@ -210,16 +214,16 @@ class EbayController {
 
         if ( is_wp_error( $response ) ) {
             WPLE()->logger->error( 'getOauthAccessToken error: '. $response->get_error_message() );
-            wple_show_message( 'Error fetching token. Auth Server said '. $response->get_error_message() .'. Please Connect with eBay again.', 'error' );
+            wple_show_message( 'Error fetching token. Auth Server said '. wple_esc_data( $response->get_error_message() ) .'. Please Connect with eBay again.', 'error' );
             return false;
         } elseif ( wp_remote_retrieve_response_code( $response ) != 200 ) {
             WPLE()->logger->error( 'Error HTTP('.wp_remote_retrieve_response_code( $response ).'): '. print_r($body,1) );
 
             if ( is_object($body) && isset( $body->errorMessage ) ) {
                 $error = $body->errorMessage->error[0]->longMessage;
-                $message = 'Error fetching token. eBay said "'. $error .'". Please try Connect with eBay again.';
+                $message = 'Error fetching token. eBay said "'. wple_esc_data( $error ) .'". Please try Connect with eBay again.';
             } else {
-                $message = 'Error fetching token. Auth Server said '. $body->error_description .'. Please Connect with eBay again.';
+                $message = 'Error fetching token. Auth Server said '. wple_esc_data( $body->error_description ) .'. Please Connect with eBay again.';
             }
 
             wple_show_message( $message, 'error' );
@@ -466,8 +470,8 @@ class EbayController {
             echo "<p>WP-Lister can't seem to establish a connection to eBay's servers. This could be caused by a firewall blocking cURL from accessing unkown ip addresses.</p>";
             echo "<p>Only your hosting company can sort out the problems causing cURL not to connect properly. Your hosting company's server administrator should be able to resolve the permission problems preventing cURL from working. They've probably got overly limiting restrictions configured on the server, preventing it from being able to do the communication required for listing items on eBay.</p>";
             echo "<p>debug output:</p>";
-            echo "<pre>"; print_r($res); echo "</pre>";
-            echo "<pre>"; print_r($req); echo "</pre>";
+            echo "<pre>" . wple_esc_data( $res ) . "</pre>";
+            echo "<pre>" . wple_esc_data( $req ) . "</pre>";
             die();
         }
 
@@ -486,7 +490,7 @@ class EbayController {
 
         // TODO: handle error
         if ( ! $res->eBayAuthToken ) {
-            echo "<pre>Error in FetchToken(): ";print_r($res);echo"</pre>";
+            echo "<pre>Error in FetchToken(): " . wple_esc_data( $res ) . "</pre>";
             return false;
         }
 
@@ -1339,7 +1343,7 @@ class EbayController {
         if ( $res instanceof EbatNs_ResponseError ) {
             $errors = '';
             foreach ( $res->Errors as $error ) {
-                $errors .= '<p>'. $error->LongMessage .'</p>';
+                $errors .= '<p>'. wple_esc_data( $error->LongMessage ) .'</p>';
             }
 
             if ( $errors ) wple_show_message( $errors, 'error' );
@@ -1410,7 +1414,7 @@ class EbayController {
             $error_set = $res->Errors;
             if ( is_array( $error_set ) ) {
                 foreach ( $error_set as $error ) {
-                    $errors .= '<p>'. $error->LongMessage .'</p>';
+                    $errors .= '<p>'. wple_esc_data( $error->LongMessage ) .'</p>';
                 }
             }
 
@@ -1768,11 +1772,11 @@ class EbayController {
 				} elseif ( is_wp_error( $response ) ) {
 					$details  = 'wp_remote_get() failed to connect to ' . $url . '<br>';
 					$details .= 'Error:' . ' ' . $response->get_error_message() . '<br>';
-					wple_show_message( 'Connection to '.$url.' failed: '.$details, 'error' );
+					wple_show_message( 'Connection to '.wple_esc_data( $url ).' failed: '.wp_kses_post( $details ), 'error' );
 					WPLE()->logger->info( 'Connection to '.$url.' failed: '.$details );
 				} else {
 					$details  = 'wp_remote_get() returned an unexpected HTTP status code: ' . wp_remote_retrieve_response_code( $response );
-					wple_show_message( 'Connection to '.$url.' failed: '.$details, 'error' );
+					wple_show_message( 'Connection to '.wple_esc_data( $url ).' failed: '.wp_kses_post( $details ), 'error' );
 					WPLE()->logger->info( 'Connection to '.$url.' failed: '.$details );
 					WPLE()->logger->info( "reponse object: ".print_r($response,1) );
 				}
@@ -1879,11 +1883,11 @@ class EbayController {
 				} elseif ( is_wp_error( $response ) ) {
 					$details  = 'wp_remote_get() failed to connect to ' . $url . '<br>';
 					$details .= 'Error:' . ' ' . $response->get_error_message() . '<br>';
-					wple_show_message( 'Connection to '.$url.' failed: '.$details, 'error' );
+					wple_show_message( 'Connection to '.wple_esc_data( $url ).' failed: '.wp_kses_post( $details ), 'error' );
 					WPLE()->logger->info( 'Connection to '.$url.' failed: '.$details );
 				} else {
 					$details  = 'wp_remote_get() returned an unexpected HTTP status code: ' . wp_remote_retrieve_response_code( $response );
-					wple_show_message( 'Connection to '.$url.' failed: '.$details, 'error' );
+					wple_show_message( 'Connection to '.wple_esc_data( $url ).' failed: '.wp_kses_post( $details ), 'error' );
 					WPLE()->logger->info( 'Connection to '.$url.' failed: '.$details );
 					WPLE()->logger->info( "reponse object: ".print_r($response,1) );
 				}

@@ -129,7 +129,7 @@
         ?>
         <input type="hidden" name="wpl_e2e_gpsr_energy_efficiency_image" id="wpl_gpsr_energy_efficiency_image" value="<?php echo esc_attr( $item_details['gpsr_energy_efficiency_image'] ?? '' ); ?>" class="regular-text" />
         <input type="hidden" name="wpl_e2e_gpsr_energy_efficiency_image_eps" value="<?php echo esc_attr( $item_details['gpsr_energy_efficiency_image_eps'] ?? '' ); ?>" class="regular-text" />
-        <image src="<?php echo $src; ?>" id="gpsr_energy_efficiency_image" height="80" class="photo gpsr-photo <?php echo !empty($item_details['gpsr_energy_efficiency_image']) ? '' : 'hidden'; ?> " />
+        <image src="<?php echo esc_url( $src ); ?>" id="gpsr_energy_efficiency_image" height="80" class="photo gpsr-photo <?php echo !empty($item_details['gpsr_energy_efficiency_image']) ? '' : 'hidden'; ?> " />
         <br/>
         <a href="#" id="trash_gpsr_energy_efficiency_image" class="trash-image wple-delete-upload <?php echo !empty($item_details['gpsr_energy_efficiency_image']) ? '' : 'hidden'; ?>" data-target="gpsr_energy_efficiency_image"><?php esc_attr_e( 'Remove image', 'wp-lister-for-ebay' ); ?></a>
     </div>
@@ -158,7 +158,7 @@
         ?>
         <input type="hidden" name="wpl_e2e_gpsr_energy_efficiency_sheet_image" id="wpl_gpsr_energy_efficiency_sheet_image" value="<?php echo esc_attr( $item_details['gpsr_energy_efficiency_sheet_image'] ?? '' ); ?>" class="regular-text" />
         <input type="hidden" name="wpl_e2e_gpsr_energy_efficiency_sheet_image_eps" value="<?php echo esc_attr( $item_details['gpsr_energy_efficiency_sheet_image_eps'] ?? '' ); ?>" class="regular-text" />
-        <image src="<?php echo $src; ?>" id="gpsr_energy_efficiency_sheet_image" height="80" class="gpsr-photo photo <?php echo !empty($item_details['gpsr_energy_efficiency_sheet_image']) ? '' : 'hidden'; ?>" />
+        <image src="<?php echo esc_url( $src ); ?>" id="gpsr_energy_efficiency_sheet_image" height="80" class="gpsr-photo photo <?php echo !empty($item_details['gpsr_energy_efficiency_sheet_image']) ? '' : 'hidden'; ?>" />
         <br/>
         <a href="#" id="trash_gpsr_energy_efficiency_sheet_image" class="trash-image wple-delete-upload <?php echo !empty($item_details['gpsr_energy_efficiency_sheet_image']) ? '' : 'hidden'; ?>" data-target="gpsr_energy_efficiency_sheet_image"><?php esc_attr_e( 'Remove image', 'wp-lister-for-ebay' ); ?></a>
     </div>
@@ -234,7 +234,7 @@
             foreach ( $wpl_available_attributes as $attribute ):
                 $select_name = '[[attribute_'. $attribute->name .']]';
             ?>
-            <option <?php selected( $select_name, $item_details['gpsr_manufacturer'] ?? '' ); ?> value="<?php echo $select_name; ?>"><?php echo __('Attribute: ', 'wp-lister-for-ebay') . $attribute->name; ?></option>
+            <option <?php selected( $select_name, $item_details['gpsr_manufacturer'] ?? '' ); ?> value="<?php echo wple_esc_data( $select_name ); ?>"><?php echo __('Attribute: ', 'wp-lister-for-ebay') . wple_esc_data( $attribute->name ); ?></option>
             <?php endforeach; ?>
         </optgroup>
     </select>
@@ -288,7 +288,7 @@
 		    foreach ( $wpl_available_attributes as $attribute ):
 			    $select_name = '[[attribute_'. $attribute->name .']]';
 			    ?>
-                <option <?php selected( true, in_array( $select_name, $item_details['gpsr_responsible_persons'] ?? [] ) ); ?> value="<?php echo $select_name; ?>"><?php echo __('Attribute: ', 'wp-lister-for-ebay') . $attribute->name; ?></option>
+                <option <?php selected( true, in_array( $select_name, $item_details['gpsr_responsible_persons'] ?? [] ) ); ?> value="<?php echo wple_esc_data( $select_name ); ?>"><?php echo __('Attribute: ', 'wp-lister-for-ebay') . wple_esc_data( $attribute->name ); ?></option>
 		    <?php endforeach; ?>
         </optgroup>
     </select>

@@ -59,14 +59,14 @@
 <div class="wpl_listing_thumbs">
 
 	<?php foreach ($items as $item) : ?>		
-	<a href="<?php echo $item['ViewItemURL'] ?>" title="<?php echo $item['auction_title'] ?>" target="_top">
+	<?php // titles come from product titles and from eBay: escape them, this page is public (admin-ajax nopriv) ?>
+	<a href="<?php echo esc_url( $item['ViewItemURL'] ) ?>" title="<?php echo esc_attr( $item['auction_title'] ) ?>" target="_top">
 
 		<div class="thumb">
-			<!-- <img src="<?php echo ProductWrapper::getImageURL( $item['post_id'] ) ?>" alt="<?php echo $item['auction_title'] ?>" />  -->
-			<img src="<?php echo $item['GalleryURL'] ?>" alt="<?php echo $item['auction_title'] ?>" /> 
+			<img src="<?php echo esc_url( $item['GalleryURL'] ) ?>" alt="<?php echo esc_attr( $item['auction_title'] ) ?>" /> 
 		</div>
 
-		<div class="title"><?php echo $item['auction_title'] ?></div>
+		<div class="title"><?php echo esc_html( $item['auction_title'] ) ?></div>
 
 	</a>
 	<?php endforeach; ?>

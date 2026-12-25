@@ -20,35 +20,35 @@
 
 <body class="wple_modal_container">
 
-    <h2>eBay message <?php echo $wpl_ebay_message['message_id'] ?></h2>
+    <h2>eBay message <?php echo wple_esc_data( $wpl_ebay_message['message_id'] ) ?></h2>
 
     <table width="100%" bmessage="0">
         <tr>
             <td width="20%">            
                 <b>Date:</b>
             </td><td>
-                <?php echo $wpl_ebay_message['received_date'] ?>
+                <?php echo wple_esc_data( $wpl_ebay_message['received_date'] ) ?>
             </td>
         </tr>
         <tr>
             <td>            
                 <b>Sender:</b>
             </td><td>
-                <?php echo $d->Sender ?>
+                <?php echo wple_esc_data( $d->Sender ) ?>
             </td>
         </tr>
         <tr>
             <td>            
                 <b>Subject:</b>
             </td><td>
-                <?php echo $d->Subject ?>
+                <?php echo wple_esc_data( $d->Subject ) ?>
             </td>
         </tr>
         <tr>
             <td>            
                 <b>Type:</b>
             </td><td>
-                <?php echo $d->MessageType ?>
+                <?php echo wple_esc_data( $d->MessageType ) ?>
             </td>
         </tr>
         <tr>
@@ -92,8 +92,8 @@
                 <b>Item ID:</b>
             </td><td>
                 <?php if ( isset( $wpl_ebay_message['item_id'] ) ) : ?>
-                    <a href="admin.php?page=wplister&amp;s=<?php echo $wpl_ebay_message['item_id'] ?>" target="_blank">
-                        <?php echo $wpl_ebay_message['item_id'] ?>
+                    <a href="admin.php?page=wplister&amp;s=<?php echo wple_esc_data( $wpl_ebay_message['item_id'] ) ?>" target="_blank">
+                        <?php echo wple_esc_data( $wpl_ebay_message['item_id'] ) ?>
                     </a>
                 <?php endif; ?>
             </td>
@@ -102,14 +102,14 @@
             <td>            
                 <b>Title:</b>
             </td><td>
-                <?php echo $wpl_ebay_message['item_title'] ?>
+                <?php echo wple_esc_data( $wpl_ebay_message['item_title'] ) ?>
             </td>
         </tr>
         <tr>
             <td>            
                 <b>End Date:</b>
             </td><td>
-                <?php echo $d->ItemEndTime ?>
+                <?php echo wple_esc_data( $d->ItemEndTime ) ?>
             </td>
         </tr>
     </table>
@@ -117,13 +117,14 @@
 
     <hr>
     <div id="wple_message_body_container" style="width:100%;">
-        <?php echo $content ?>
+        <?php // the message body is HTML written by someone else - show it in a sandboxed frame, where scripts can not run ?>
+        <iframe sandbox="allow-popups allow-popups-to-escape-sandbox" style="width:100%; height:400px; border:0;" title="<?php echo esc_attr__( 'Message', 'wp-lister-for-ebay' ) ?>" srcdoc="<?php echo htmlspecialchars( '<base target="_blank">' . $content, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) ?>"></iframe>
     </div>
     <hr>
               
     <!-- <h2>Debug Data</h2> -->
     <a href="#" onclick="jQuery(this).hide();jQuery('#wplister_message_details_debug').slideDown();return false;" class="button">Show Debug Data</a>
-    <pre id="wplister_message_details_debug" style="display:none"><?php print_r( $wpl_ebay_message ) ?></pre>
+    <pre id="wplister_message_details_debug" style="display:none"><?php echo wple_esc_data( $wpl_ebay_message ) ?></pre>
            
     <pre><?php #print_r( $d ); ?></pre>
     <pre><?php #print_r( $wpl_ebay_message ); ?></pre>

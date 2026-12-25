@@ -256,7 +256,7 @@
                                     <?php if ( function_exists('wc_get_order_statuses') ) : ?>
                                         <?php foreach ( wc_get_order_statuses() as $status_slug => $status_name ) : ?>
                                             <?php $status_slug = str_replace( 'wc-', '', $status_slug ); ?>
-                                            <option value="<?php echo $status_slug ?>" <?php if ( $wpl_option_shipped_order_status == $status_slug ): ?>selected="selected"<?php endif; ?>><?php echo $status_name ?>
+                                            <option value="<?php echo wple_esc_data( $status_slug ) ?>" <?php if ( $wpl_option_shipped_order_status == $status_slug ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $status_name ) ?>
                                             <?php if ( 'completed' == $status_slug ): ?> (<?php _e('default', 'wp-lister-for-ebay' ); ?>) <?php endif; ?>
                                         <?php endforeach; ?>
                                     <?php else : ?>
@@ -280,7 +280,7 @@
                                     <?php if ( function_exists('wc_get_order_statuses') ) : ?>
                                         <?php foreach ( wc_get_order_statuses() as $status_slug => $status_name ) : ?>
                                             <?php $status_slug = str_replace( 'wc-', '', $status_slug ); ?>
-                                            <option value="<?php echo $status_slug ?>" <?php if ( $wpl_option_new_order_status == $status_slug ): ?>selected="selected"<?php endif; ?>><?php echo $status_name ?>
+                                            <option value="<?php echo wple_esc_data( $status_slug ) ?>" <?php if ( $wpl_option_new_order_status == $status_slug ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $status_name ) ?>
                                             <?php if ( 'processing' == $status_slug ): ?> (<?php _e('default', 'wp-lister-for-ebay' ); ?>) <?php endif; ?>
                                         <?php endforeach; ?>
                                     <?php else : ?>
@@ -304,7 +304,7 @@
                                     <?php if ( function_exists('wc_get_order_statuses') ) : ?>
                                         <?php foreach ( wc_get_order_statuses() as $status_slug => $status_name ) : ?>
                                             <?php $status_slug = str_replace( 'wc-', '', $status_slug ); ?>
-                                            <option value="<?php echo $status_slug ?>" <?php if ( $wpl_option_unpaid_order_status == $status_slug ): ?>selected="selected"<?php endif; ?>><?php echo $status_name ?>
+                                            <option value="<?php echo wple_esc_data( $status_slug ) ?>" <?php if ( $wpl_option_unpaid_order_status == $status_slug ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $status_name ) ?>
                                             <?php if ( 'on-hold' == $status_slug ): ?> (<?php _e('default', 'wp-lister-for-ebay' ); ?>) <?php endif; ?>
                                         <?php endforeach; ?>
                                     <?php else : ?>
@@ -329,7 +329,7 @@
                                     <?php if ( function_exists('wc_get_order_statuses') ) : ?>
                                         <?php foreach ( wc_get_order_statuses() as $status_slug => $status_name ) : ?>
                                             <?php $status_slug = str_replace( 'wc-', '', $status_slug ); ?>
-                                            <option value="<?php echo $status_slug ?>" <?php if ( $wpl_option_cancelled_order_status == $status_slug ): ?>selected="selected"<?php endif; ?>><?php echo $status_name ?>
+                                            <option value="<?php echo wple_esc_data( $status_slug ) ?>" <?php if ( $wpl_option_cancelled_order_status == $status_slug ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $status_name ) ?>
                                             <?php if ( 'cancelled' == $status_slug ): ?> (<?php _e('default', 'wp-lister-for-ebay' ); ?>) <?php endif; ?>
                                         <?php endforeach; ?>
                                     <?php else : ?>
@@ -356,7 +356,7 @@
                                     <option value=""  <?php selected( $wpl_orders_default_payment_method, '' ); ?>><?php echo __( 'Import from eBay', 'wp-lister-for-ebay' ); ?> (<?php echo __('default', 'wp-lister-for-ebay' ) ?>)</option>
                                     <option value="other"  <?php selected( $wpl_orders_default_payment_method, 'other' ); ?>><?php echo __( 'Other', 'wp-lister-for-ebay' ); ?></option>
                                     <?php foreach ( $wpl_payment_methods as $method ): ?>
-                                        <option value="<?php esc_attr_e( $method->id ); ?>" <?php selected( $wpl_orders_default_payment_method, $method->id ); ?>><?php echo $method->title; ?></option>
+                                        <option value="<?php esc_attr_e( $method->id ); ?>" <?php selected( $wpl_orders_default_payment_method, $method->id ); ?>><?php echo wple_esc_data( $method->title ); ?></option>
                                     <?php endforeach; ?>
                                 </select>
                                 <p class="desc" style="display: block;">
@@ -371,7 +371,7 @@
                                     <?php echo __( 'Custom payment title', 'wp-lister-for-ebay' ); ?>
                                     <?php wplister_tooltip(__('The payment method in eBay orders often defaults to "Other". Enter your own payment title here which will be used instead of "Other" when creating orders in WooCommerce.', 'wp-lister-for-ebay')) ?>
                                 </label>
-                                <input type="text" name="wpl_e2e_orders_default_payment_title" id="wpl-text-orders_default_payment_title" value="<?php echo $wpl_orders_default_payment_title; ?>" placeholder="Other" class="text_input show-if-custom-payment-gateway" />
+                                <input type="text" name="wpl_e2e_orders_default_payment_title" id="wpl-text-orders_default_payment_title" value="<?php echo wple_esc_data( $wpl_orders_default_payment_title ); ?>" placeholder="Other" class="text_input show-if-custom-payment-gateway" />
                                 <p class="desc show-if-custom-payment-gateway" style="display: block;">
                                     <?php echo __( 'Enter your own payment title here which will be used instead of "Other" when creating orders in WooCommerce.', 'wp-lister-for-ebay' ); ?>
                                 </p>

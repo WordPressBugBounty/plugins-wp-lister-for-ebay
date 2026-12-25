@@ -52,18 +52,18 @@
 
             <tr><td class="search-field info hover">
                 <big>
-                    <?php echo $profile['profile_name'] ?>
+                    <?php echo wple_esc_data( $profile['profile_name'] ) ?>
                     <?php if ( WPLE()->multi_account ) : ?>
-                        &nbsp;<span style="color:silver;"><?php echo WPLE()->accounts[ $profile['account_id'] ]->title ?></span>
+                        &nbsp;<span style="color:silver;"><?php echo wple_esc_data( WPLE()->accounts[ $profile['account_id'] ]->title ) ?></span>
                     <?php endif; ?>
                 </big><br>
 
-                <small><?php echo $profile['profile_description'] ?></small>
+                <small><?php echo wple_esc_data( $profile['profile_description'] ) ?></small>
                 <br>
 
             </td><td class="info hover" style="text-align:right">
        
-                <a href="#" onclick="WPLE.ProfileSelector.select(this,'<?php echo $profile['profile_id'] ?>');return false;" class="button button-primary">
+                <a href="#" onclick="WPLE.ProfileSelector.select(this,'<?php echo wple_esc_data( $profile['profile_id'] ) ?>');return false;" class="button button-primary">
                     <?php echo __( 'Select Profile', 'wp-lister-for-ebay' ) ?>
                 </a>
 

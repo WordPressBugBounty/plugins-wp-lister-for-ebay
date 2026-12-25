@@ -277,7 +277,7 @@ class EbayOrdersModel extends WPL_Model {
 			// handle db error
 			if ( $result === false ) {
 				WPLE()->logger->error( 'failed to update order - MySQL said: '.$wpdb->last_error );
-				wple_show_message( 'Failed to update order #'.$data['order_id'].' - MySQL said: '.$wpdb->last_error, 'error' );
+				wple_show_message( 'Failed to update order #'.wple_esc_data( $data['order_id'] ).' - MySQL said: '.wple_esc_data( $wpdb->last_error ), 'error' );
 			}
 
 			// check if order status has changed (Active/Completed/Cancelled)
@@ -392,7 +392,7 @@ class EbayOrdersModel extends WPL_Model {
 			if ( $result === false ) {
 				WPLE()->logger->error( 'insert order failed - MySQL said: '.$wpdb->last_error );
 				$this->addToReport( 'error', $data, false, $wpdb->last_error );
-				wple_show_message( 'Failed to insert order #'.$data['order_id'].' - MySQL said: '.$wpdb->last_error, 'error' );
+				wple_show_message( 'Failed to insert order #'.wple_esc_data( $data['order_id'] ).' - MySQL said: '.wple_esc_data( $wpdb->last_error ), 'error' );
 				return false;
 			}
 
@@ -1004,17 +1004,17 @@ class EbayOrdersModel extends WPL_Model {
 
 		foreach ($this->report as $item) {
 			$html .= '<tr>';
-			$html .= '<td>'.$item->LastTimeModified.'</td>';
-			$html .= '<td>'.$item->order_id.'</td>';
-			$html .= '<td>'.$item->status.'</td>';
-			$html .= '<td>'.$item->total.'</td>';
+			$html .= '<td>'.wple_esc_data( $item->LastTimeModified ).'</td>';
+			$html .= '<td>'.wple_esc_data( $item->order_id ).'</td>';
+			$html .= '<td>'.wple_esc_data( $item->status ).'</td>';
+			$html .= '<td>'.wple_esc_data( $item->total ).'</td>';
 			// $html .= '<td>'.@$item->data['item_title'].'</td>';
-			$html .= '<td>'.@$item->data['buyer_userid'].'</td>';
-			$html .= '<td>'.$item->date_created.'</td>';
+			$html .= '<td>'.wple_esc_data( @$item->data['buyer_userid'] ).'</td>';
+			$html .= '<td>'.wple_esc_data( $item->date_created ).'</td>';
 			$html .= '</tr>';
 			if ( $item->error ) {
 				$html .= '<tr>';
-				$html .= '<td colspan="7" style="color:darkred;">ERROR: '.$item->error.'</td>';
+				$html .= '<td colspan="7" style="color:darkred;">ERROR: '.wple_esc_data( $item->error ).'</td>';
 				$html .= '</tr>';
 			}
 		}
@@ -1210,7 +1210,7 @@ class EbayOrdersModel extends WPL_Model {
 			SET post_id = %s
 			WHERE id    = %s
 		", $wp_order_id, $id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 	}
 
 	static public function updateByOrderId( $order_id, $data ) {

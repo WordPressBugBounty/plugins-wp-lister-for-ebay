@@ -177,8 +177,8 @@ class TemplatesModel extends WPL_Model {
 
 		} catch (Exception $e) {
 		    // if exec() fails to execute, pass syntax check
-		    echo 'Exception caught while checking syntax of php code: ',  $e->getMessage(), "<br>";
-		    echo "<pre>";print_r($e);echo"</pre>";#die();
+		    echo 'Exception caught while checking syntax of php code: ',  wple_esc_data( $e->getMessage() ), "<br>";
+		    echo "<pre>".wple_esc_data( $e )."</pre>";#die();
 		    return true;
 		}
 
@@ -191,7 +191,7 @@ class TemplatesModel extends WPL_Model {
 
         // check for syntax errors
         if ( $output && ( substr($output, 0, 16 ) != 'No syntax errors') ) {
-        	$this->showMessage( 'There is a problem with some PHP code in your template. Please fix the following error:<br><br><code>'.$output.'</code>', 1, 1 );
+        	$this->showMessage( 'There is a problem with some PHP code in your template. Please fix the following error:<br><br><code>'.wp_kses( (string) $output, array( 'br' => array(), 'b' => array() ) ).'</code>', 1, 1 );
         	return false;
         }
 

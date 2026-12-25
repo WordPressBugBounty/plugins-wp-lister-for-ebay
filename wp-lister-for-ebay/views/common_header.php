@@ -52,7 +52,7 @@
 <script type="text/javascript">
 	
 	var wplister_url= '<?php echo WPLE_PLUGIN_URL; ?>';
-	var wplister_ajax_error_handling = "<?php echo get_option( 'wplister_ajax_error_handling', 'halt' ); ?>";
+	var wplister_ajax_error_handling = "<?php echo esc_js( get_option( 'wplister_ajax_error_handling', 'halt' ) ); ?>";
 
 	// on page load
 	jQuery( document ).ready(

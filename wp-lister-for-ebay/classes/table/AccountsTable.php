@@ -70,7 +70,7 @@ class WPLE_AccountsTable extends WP_List_Table {
     function column_default($item, $column_name){
         switch($column_name){
             case 'status':
-                return $item[$column_name];
+                return wple_esc_data( $item[$column_name] );
             case 'valid_until':
                 $date = !empty( $item['refresh_token_expiry'] ) ? $item['refresh_token_expiry'] : $item['valid_until'];
                 $date = mysql2date( get_option('date_format'), $date );
@@ -81,7 +81,7 @@ class WPLE_AccountsTable extends WP_List_Table {
                 $time = mysql2date( 'H:i', $item[$column_name] );
                 return sprintf('%1$s <br><span style="color:silver">%2$s</span>', $date, $time );
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
     
@@ -121,7 +121,7 @@ class WPLE_AccountsTable extends WP_List_Table {
         );
 
         // item title
-        $title = $item['title'];
+        $title = wple_esc_data( $item['title'] );
 
         if ( $item['id'] == get_option( 'wplister_default_account_id' ) ) {
             $title .= ' <i style="color:silver">'.'Default'.'</i>';
@@ -138,7 +138,7 @@ class WPLE_AccountsTable extends WP_List_Table {
         }
 
         if ( $item['paypal_email'] ) {
-            $title .= '<br><i style="color:silver">PayPal: '.$item['paypal_email'].'</i>';
+            $title .= '<br><i style="color:silver">PayPal: '.wple_esc_data( $item['paypal_email'] ).'</i>';
         } else {
             $title .= '<br><i style="color:silver">PayPal: not provided</i>';            
         }
@@ -176,7 +176,7 @@ class WPLE_AccountsTable extends WP_List_Table {
 
         // return sprintf('%1$s &nbsp;<span style="color:silver">ID: %2$s</span><br>%3$s',
         return sprintf('%1$s<br>%3$s',
-            /*$1%s*/ $item['site_code'],
+            /*$1%s*/ wple_esc_data( $item['site_code'] ),
             /*$2%s*/ $item['site_id'],
             /*$3%s*/ $button
         );
@@ -187,10 +187,10 @@ class WPLE_AccountsTable extends WP_List_Table {
         $store_link = '';
         $Details = maybe_unserialize( $item['user_details'] );
         if ( is_object($Details) && $Details->StoreOwner ) {
-            $store_link = '<a href="'. $Details->StoreURL .'" target="_blank">'. __( 'Visit Store', 'wp-lister-for-ebay' ) .'</a>';            
+            $store_link = '<a href="'. esc_url( $Details->StoreURL ) .'" target="_blank">'. __( 'Visit Store', 'wp-lister-for-ebay' ) .'</a>';            
         }
 
-        return $item['user_name'] . '<br>' . $store_link;
+        return wple_esc_data( $item['user_name'] ) . '<br>' . $store_link;
     }
 
     function column_status($item){

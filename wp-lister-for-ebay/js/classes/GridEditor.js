@@ -26,6 +26,12 @@ WPLGE.GridController = (function () {
   });
   // console.log('listing_profile_ids: ', listing_profile_ids);
 
+  // cell renderers return HTML, so every value has to be escaped - the data itself stays untouched because cells are editable
+  function escapeHtml( value ) {
+    if ( value === null || value === undefined ) return '';
+    return String( value ).replace( /&/g, '&amp;' ).replace( /</g, '&lt;' ).replace( />/g, '&gt;' ).replace( /"/g, '&quot;' ).replace( /'/g, '&#039;' );
+  }
+
   var numeric_comparator = function (valueA, valueB, nodeA, nodeB, isInverted) {
     return valueA - valueB;
   }
@@ -202,7 +208,7 @@ WPLGE.GridController = (function () {
       filter: true,
       cellClass: 'column-status',
       // cellClass: function(params) { return ['listing-status','status-'+params.value]; },
-      cellRenderer: function(params) { return '<div class="listing-status status-'+params.value+'"><span>'+params.value+'</span></div>'; },
+      cellRenderer: function(params) { return '<div class="listing-status status-'+escapeHtml( params.value )+'"><span>'+escapeHtml( params.value )+'</span></div>'; },
       cellEditor: 'agSelectCellEditor',
       cellEditorParams: {
         values: ['prepared', 'verified', 'published', 'changed', 'ended'],
@@ -252,19 +258,19 @@ WPLGE.GridController = (function () {
 
   function titleCellRenderer(params) {
     const edit_url = "post.php?post="+params.data.post_id+"&action=edit";
-    const view_url = params.data.ViewItemURL ? params.data.ViewItemURL : 'admin.php?page=wplister&action=wple_preview_auction&auction='+params.data.id+'&_wpnonce='+window.wpleApiSettings.view_nonce+'&width=820&height=550&TB_iframe=true';
+    const view_url = /^https?:\/\//i.test( params.data.ViewItemURL ) ? params.data.ViewItemURL : 'admin.php?page=wplister&action=wple_preview_auction&auction='+params.data.id+'&_wpnonce='+window.wpleApiSettings.view_nonce+'&width=820&height=550&TB_iframe=true';
     var config_symbol = '<a class="dashicons dashicons-lock" onClick="WPLGE.GridController.onActionButtonClicked('+params.data.id+')"></a>';
-    var   edit_symbol = '<a href="'+edit_url+'" class="dashicons dashicons-edit" title="Edit product in new tab" target="_blank"></a>';
-    var   view_symbol = '<a href="'+view_url+'" class="dashicons dashicons-visibility thickbox" title="Preview" target="_blank"></a>';
+    var   edit_symbol = '<a href="'+escapeHtml( edit_url )+'" class="dashicons dashicons-edit" title="Edit product in new tab" target="_blank"></a>';
+    var   view_symbol = '<a href="'+escapeHtml( view_url )+'" class="dashicons dashicons-visibility thickbox" title="Preview" target="_blank"></a>';
     var buttons = '<div class="buttons">'+view_symbol+edit_symbol+config_symbol+'</div>';
-    return params.value + buttons;
+    return escapeHtml( params.value ) + buttons;
   }
 
   function stockCellRenderer(params) {
     var locked_symbol = '<span class="dashicons dashicons-lock"></span>';
     var unlock_symbol = '<span class="dashicons dashicons-unlock"></span>';
     var symbol        = params.data.locked == '1' ? locked_symbol : unlock_symbol;
-    return '<div class="lock_status">'+symbol+'</div>' + params.value;
+    return '<div class="lock_status">'+symbol+'</div>' + escapeHtml( params.value );
   }
 
   function currencyFormatter(params) {
@@ -279,7 +285,7 @@ WPLGE.GridController = (function () {
 
   function imageCellRenderer(params) {
     const imgsize = GRID_THEME == 'alpine' ? 40 : 26;
-    return '<img src="'+params.value+'" width="'+imgsize+'" height="'+imgsize+'" className="thumb"/>';
+    return '<img src="'+escapeHtml( params.value )+'" width="'+imgsize+'" height="'+imgsize+'" className="thumb"/>';
   }
 
   function profileCellRenderer(params) {

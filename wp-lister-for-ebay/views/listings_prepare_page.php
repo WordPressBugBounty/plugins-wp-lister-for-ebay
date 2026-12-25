@@ -101,20 +101,20 @@
             ?>
 			<?php $p_id = $profile['profile_id'] ?>
 			<div class="option_section <?php if ( $wpl_last_selected_profile == $p_id ): ?>active<?php endif; ?>" id="section-wpl-selected-profile">
-				<input type="radio" id="wpl-selected-profile_<?php echo $p_id ?>" name="wpl_e2e_profile_to_apply" 
-					value="<?php echo $p_id ?>" class="profile_radio_btn"
+				<input type="radio" id="wpl-selected-profile_<?php echo wple_esc_data( $p_id ) ?>" name="wpl_e2e_profile_to_apply" 
+					value="<?php echo wple_esc_data( $p_id ) ?>" class="profile_radio_btn"
 					<?php if ( $wpl_last_selected_profile == $p_id ): ?>checked="checked"<?php endif; ?> 
 				/>
-				<label for="wpl-selected-profile_<?php echo $p_id ?>">
-					<?php echo $profile['profile_name'] ?>
+				<label for="wpl-selected-profile_<?php echo wple_esc_data( $p_id ) ?>">
+					<?php echo wple_esc_data( $profile['profile_name'] ) ?>
 					<?php if ( WPLE()->multi_account ) : ?>
-						&nbsp;<span style="color:silver;"><?php echo WPLE()->accounts[ $profile['account_id'] ]->title ?></span>
+						&nbsp;<span style="color:silver;"><?php echo wple_esc_data( WPLE()->accounts[ $profile['account_id'] ]->title ) ?></span>
 					<?php endif; ?>
 				</label>
 				<br class="clear" />
 
 				<?php if ( trim( $profile['profile_description'] ) != '' ) : ?>
-				<p class="desc" style="display: block;"><?php echo $profile['profile_description'] ?></p>
+				<p class="desc" style="display: block;"><?php echo wple_esc_data( $profile['profile_description'] ) ?></p>
 				<?php endif; ?>
 
 			</div>
@@ -153,7 +153,7 @@
 	-->
 
 	<?php if ( get_option('wplister_log_level') > 6 ): ?>
-	<pre><?php print_r($wpl_profiles); ?></pre>
+	<pre><?php echo wple_esc_data( $wpl_profiles ); ?></pre>
 	<?php endif; ?>
 
 

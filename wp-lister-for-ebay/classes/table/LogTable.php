@@ -80,7 +80,7 @@ class LogTable extends WP_List_Table {
             case 'user':
                 return esc_html( $item['user_id'] );
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
 
@@ -125,7 +125,7 @@ class LogTable extends WP_List_Table {
             $username = '<i>cron</i>';
         } else {
             $user_info = get_userdata($item['user_id']);
-            if ( $user_info ) $username = $user_info->user_login;
+            if ( $user_info ) $username = wple_esc_data( $user_info->user_login );
         }
 
         // include node if present
@@ -152,7 +152,7 @@ class LogTable extends WP_List_Table {
             if ( preg_match("/<DetailName>(.*)<\/DetailName>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= ' - ' . strip_tags( $match );
+                $link .= ' - ' . wple_esc_data( strip_tags( $match ) );
             }
         }
 
@@ -160,20 +160,20 @@ class LogTable extends WP_List_Table {
             if ( preg_match("/<PageNumber>(.*)<\/PageNumber>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= ' - Page ' . strip_tags( $match );
+                $link .= ' - Page ' . wple_esc_data( strip_tags( $match ) );
             }
             if ( $item['response'] && preg_match("/<TotalNumberOfPages>(.*)<\/TotalNumberOfPages>/", $item['response'], $matches) ) {
-                $link .= $matches[1] ? ' of ' . strip_tags( $matches[1] ) : '';
+                $link .= $matches[1] ? ' of ' . wple_esc_data( strip_tags( $matches[1] ) ) : '';
             }
             if ( preg_match("/<ModTimeFrom>(.*)<\/ModTimeFrom>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= '<br>Since: ' . strip_tags( $match );
+                $link .= '<br>Since: ' . wple_esc_data( strip_tags( $match ) );
             }
             if ( preg_match("/<NumberOfDays>(.*)<\/NumberOfDays>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= '<br>Days: ' . strip_tags( $match );
+                $link .= '<br>Days: ' . wple_esc_data( strip_tags( $match ) );
             }
         }
 
@@ -190,12 +190,12 @@ class LogTable extends WP_List_Table {
             if ( preg_match("/<DurationInDays>(.*)<\/DurationInDays>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= ' (' . strip_tags( $match ) . ' days) ';
+                $link .= ' (' . wple_esc_data( strip_tags( $match ) ) . ' days) ';
             }
             if ( preg_match("/<PageNumber>(.*)<\/PageNumber>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= ' - Page ' . strip_tags( $match );
+                $link .= ' - Page ' . wple_esc_data( strip_tags( $match ) );
             }
         }
 
@@ -203,7 +203,7 @@ class LogTable extends WP_List_Table {
             if ( preg_match("/<OrderID>(.*)<\/OrderID>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= ' - ' . strip_tags( $match );
+                $link .= ' - ' . wple_esc_data( strip_tags( $match ) );
             }
         }
 
@@ -211,7 +211,7 @@ class LogTable extends WP_List_Table {
             if ( preg_match("/<CategoryParent>(.*)<\/CategoryParent>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= ' - ' . strip_tags( $match );
+                $link .= ' - ' . wple_esc_data( strip_tags( $match ) );
             }
         }
 
@@ -219,7 +219,7 @@ class LogTable extends WP_List_Table {
             if ( preg_match("/<PreferenceLevel>(.*)<\/PreferenceLevel>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= ' - ' . strip_tags( $match );
+                $link .= ' - ' . wple_esc_data( strip_tags( $match ) );
             }
         }
 
@@ -239,12 +239,12 @@ class LogTable extends WP_List_Table {
             if ( preg_match("/<MessageID>(.*)<\/MessageID>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= ' - ' . strip_tags( $match );
+                $link .= ' - ' . wple_esc_data( strip_tags( $match ) );
             }
             if ( preg_match("/<DetailLevel>(.*)<\/DetailLevel>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $link .= ' <span style="color:silver">' . strip_tags( $match ) . '</span>';
+                $link .= ' <span style="color:silver">' . wple_esc_data( strip_tags( $match ) ) . '</span>';
             }
         }
 
@@ -252,10 +252,10 @@ class LogTable extends WP_List_Table {
             if ( preg_match("/<CategoryID>(.*)<\/CategoryID>/", $item['request'], $matches) ) {
                 $match = str_replace('<![CDATA[', '', $matches[1] );
                 $match = str_replace(']]>', '', $match );
-                $category_id = strip_tags( $match );
+                $category_id = intval( strip_tags( $match ) );
                 $link .= ' - ' . $category_id;
                 $link .= '<br><span style="color: silver; font-size: small;">';
-                $link .= EbayCategoriesModel::getFullEbayCategoryName( $category_id, $item['site_id'] );
+                $link .= wp_kses_post( (string) EbayCategoriesModel::getFullEbayCategoryName( $category_id, $item['site_id'] ) );
                 $link .= '</span>';
             }
         }
@@ -304,7 +304,7 @@ class LogTable extends WP_List_Table {
         
         // show extra <Message>
         if ( preg_match("/<Message>(.*)<\/Message>/Usm", $item['response'] ?? '', $matches_msg) ) {
-            $message = strip_tags( html_entity_decode( $matches_msg[1] ) );
+            $message = wple_esc_data( strip_tags( html_entity_decode( $matches_msg[1] ) ) );
             if ( strlen( $message ) > 100 ) {
                 $message = wp_kses_post( html_entity_decode( $matches_msg[1] ) );
             }
@@ -336,7 +336,7 @@ class LogTable extends WP_List_Table {
     }
 
     function column_account($item) {
-        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? WPLE()->accounts[ $item['account_id'] ]->title : '<span style="color:darkred">Invalid Account ID: '.$item['account_id'].'</span>';
+        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? wple_esc_data( WPLE()->accounts[ $item['account_id'] ]->title ) : '<span style="color:darkred">Invalid Account ID: '.wple_esc_data( $item['account_id'] ).'</span>';
         if ( ! $item['account_id'] ) $account_title = '&mdash;';
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
             /*$1%s*/ $account_title,
@@ -539,18 +539,18 @@ class LogTable extends WP_List_Table {
             <select name="callname">
                 <option value=""><?php _e( 'All requests', 'wp-lister-for-ebay' ) ?></option>
                 <?php foreach ($wpl_callnames as $call) : ?>
-                    <option value="<?php echo $call ?>"
+                    <option value="<?php echo wple_esc_data( $call ) ?>"
                         <?php if ( $callname == $call ) echo 'selected'; ?>
-                        ><?php echo $call ?></option>
+                        ><?php echo wple_esc_data( $call ) ?></option>
                 <?php endforeach; ?>
             </select>            
 
             <select name="usertype">
                 <option value=""><?php _e( 'All users', 'wp-lister-for-ebay' ) ?></option>
                 <?php foreach ($wpl_usertypes as $type => $label) : ?>
-                    <option value="<?php echo $type ?>"
+                    <option value="<?php echo wple_esc_data( $type ) ?>"
                         <?php if ( $usertype == $type ) echo 'selected'; ?>
-                        ><?php echo $label ?></option>
+                        ><?php echo wple_esc_data( $label ) ?></option>
                 <?php endforeach; ?>
             </select>            
 

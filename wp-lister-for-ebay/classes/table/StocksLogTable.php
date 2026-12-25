@@ -80,11 +80,11 @@ class WPLE_StocksLogTable extends WP_List_Table {
             case 'new_stock':
             case 'sku':
             case 'success':
-                return $item[$column_name];
+                return wple_esc_data( $item[$column_name] );
             case 'user':
                 return $item['user_id'];
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
 
@@ -108,13 +108,13 @@ class WPLE_StocksLogTable extends WP_List_Table {
     }
 
     function column_method($item){
-        $value = $item['method'];
+        $value = wple_esc_data( $item['method'] );
         if ( $item['backtrace'] ) {
             $divId  = 'sl-bt-'.$item['id'];
             $value .= ' [<a href="#" onclick="jQuery(\'#'.$divId.'\').toggle();return false;">BT</a>]';
             $value .= '<br>';
             $value .= '<small style="display:none;" id="'.$divId.'">';
-            $value .= nl2br( $item['backtrace'] );
+            $value .= nl2br( wple_esc_data( $item['backtrace'] ) );
             $value .= '</small>';
         }
         return $value;
@@ -123,7 +123,7 @@ class WPLE_StocksLogTable extends WP_List_Table {
     function column_user($item){
         if ( ! $item['user_id'] ) return '<i>cron</i>';
         $user_info = get_userdata($item['user_id']);
-        if ( $user_info ) return $user_info->user_login;
+        if ( $user_info ) return wple_esc_data( $user_info->user_login );
         return false;
     }
 
@@ -216,9 +216,9 @@ class WPLE_StocksLogTable extends WP_List_Table {
             <select name="usertype">
                 <option value=""><?php _e( 'All users', 'wp-lister-for-ebay' ) ?></option>
                 <?php foreach ($wpl_usertypes as $type => $label) : ?>
-                    <option value="<?php echo $type ?>"
+                    <option value="<?php echo wple_esc_data( $type ) ?>"
                         <?php if ( $usertype == $type ) echo 'selected'; ?>
-                    ><?php echo $label ?></option>
+                    ><?php echo wple_esc_data( $label ) ?></option>
                 <?php endforeach; ?>
             </select>
 
@@ -351,7 +351,7 @@ class WPLE_StocksLogTable extends WP_List_Table {
         // echo "<pre>";print_r($sql);echo"</pre>";#die();
 
         $size = $wpdb->get_var( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- $sql is the $wpdb->prepare() result directly above.
-        if ( $wpdb->last_error ) echo 'Error in get_table_size(): '.$wpdb->last_error;
+        if ( $wpdb->last_error ) echo 'Error in get_table_size(): '.wple_esc_data( $wpdb->last_error );
 
         return $size;
     }

@@ -51,7 +51,7 @@ class WPL_BasePlugin extends WPL_Core {
 	    // if fatal error
 	    if( $error['type'] === E_ERROR ) {
 	        // fatal error has occurred
-	        echo "<pre>FATAL ERROR:\n";print_r($error);echo"</pre>";
+	        echo "<pre>FATAL ERROR:\n";echo htmlspecialchars( print_r( $error, true ), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );echo"</pre>";
 
 	        // backtrace - doesn't work as it will only show the shutdown handler :-(
 			// $e = new Exception;
@@ -61,7 +61,7 @@ class WPL_BasePlugin extends WPL_Core {
 
         	// third bit (4) will show non-fatal errors too
         	if ( 4 & get_option( 'wplister_php_error_handling', 0 ) )
-    	    	echo "<pre>OK - last error was: \n";print_r($error);echo"</pre>";
+    	    	echo "<pre>OK - last error was: \n";echo htmlspecialchars( print_r( $error, true ), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );echo"</pre>";
 
 	    }
 

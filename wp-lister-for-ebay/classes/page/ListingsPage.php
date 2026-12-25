@@ -58,6 +58,7 @@ class ListingsPage extends WPL_Page {
 
 		if ( $this->requestAction() == 'wple_reselect' ) {
             if ( ! current_user_can('manage_ebay_listings') ) return;
+            check_admin_referer( 'bulk-auctions' );
 
 			ListingsModel::reSelectListings( wple_clean($_REQUEST['auction']) );
 
@@ -95,6 +96,7 @@ class ListingsPage extends WPL_Page {
 
 		// handle preview action
 		if ( $this->requestAction() == 'wple_preview_auction' ) {
+            if ( ! current_user_can('manage_ebay_listings') ) return;
 
 		    check_admin_referer( 'wplister_preview_auction' );
 			$this->previewListing( wple_clean($_REQUEST['auction']) );
@@ -374,9 +376,9 @@ class ListingsPage extends WPL_Page {
 		    } else {
 			    $msg = __( 'Could not create a new listing from this product.', 'wp-lister-for-ebay' );
 			    if ( $listingsModel->errors )
-				    $msg .= '<br>'.join('<br>',$listingsModel->errors);
+				    $msg .= '<br>'.wp_kses_post( join('<br>',$listingsModel->errors) );
 			    if ( $listingsModel->warnings )
-				    $msg .= '<br>'.join('<br>',$listingsModel->warnings);
+				    $msg .= '<br>'.wp_kses_post( join('<br>',$listingsModel->warnings) );
 			    wple_show_message( $msg, 'warn', ['persistent' => true] );
 		    }
 
@@ -716,7 +718,7 @@ class ListingsPage extends WPL_Page {
         $listing_id = $this->getValueFromPost( 'listing_id' );
         $listing = new Listing( $listing_id );
         $listing
-            ->setTitle( $this->getValueFromPost( 'auction_title' ) )
+            ->setTitle( wp_unslash( $this->getValueFromPost( 'auction_title' ) ) )
             ->setPrice( $this->getValueFromPost( 'price' ) )
             ->setQuantity( $this->getValueFromPost( 'quantity' ) )
             ->setDuration( $this->getValueFromPost( 'listing_duration' ) )
@@ -743,7 +745,7 @@ class ListingsPage extends WPL_Page {
         $result = $listing->save();
 
         if ( is_wp_error( $result ) ) {
-	        wple_show_message( "There was a problem saving your listing.<br>SQL:<pre>".$wpdb->last_query.'</pre>', 'error' );
+	        wple_show_message( "There was a problem saving your listing.<br>SQL:<pre>".wple_esc_data( $wpdb->last_query ).'</pre>', 'error' );
 	        return;
         }
 
@@ -803,7 +805,7 @@ class ListingsPage extends WPL_Page {
 
 		foreach ($listings as $dupe) {
 
-			$account_title = WPLE_eBayAccount::getAccountTitle( $dupe->account_id );
+			$account_title = wple_esc_data( WPLE_eBayAccount::getAccountTitle( $dupe->account_id ) );
 
 			$msg .= '<b>'. sprintf(__( 'Listings for <a href="%s" target="_blank">product #%d</a>', 'wp-lister-for-ebay' ), 'post.php?action=edit&post='. $dupe->post_id, $dupe->post_id ) .' ('.$account_title.'):</b>';
 			$msg .= '<br>';
@@ -814,9 +816,9 @@ class ListingsPage extends WPL_Page {
 				$color = $listing->status == 'archived' ? 'silver' : '';
 				$msg .= '<span style="color:'.$color.'">';
 				$msg .= '&nbsp;&bull;&nbsp;';
-				$msg .= ''.$listing->auction_title;
+				$msg .= ''.wple_esc_data( $listing->auction_title );
 				if ($listing->ebay_id) $msg .= ' (<a href="admin.php?page=wplister&s=110555570618" target="_blank">#'.$listing->ebay_id.'</a>)';
-				$msg .= ' &ndash; <i>'.$listing->status.'</i>';
+				$msg .= ' &ndash; <i>'.wple_esc_data( $listing->status ).'</i>';
 				$msg .= '<br>';
 				if ( in_array( $listing->status, array( 'prepared', 'verified', 'ended', 'sold' ) ) ) {
 					$archive_link = sprintf('<a class="archive button button-small" href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_archive',$listing->id, wp_create_nonce( 'bulk-auctions' ), __( 'Click to move to archive', 'wp-lister-for-ebay' ));

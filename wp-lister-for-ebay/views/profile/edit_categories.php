@@ -55,9 +55,9 @@
 	                                						A number of listing features like available item conditions and item specifics depend on the primary category.<br><br>
 	                                						You can leave this empty if you assigned a primary eBay category to your local WooCommerce categories at WP-Lister &raquo; Settings &raquo; Categories. (Pro only)', 'wp-lister-for-ebay')) ?>
 								</label>
-								<input type="hidden" name="wpl_e2e_ebay_category_1_id" id="ebay_category_id_1" value="<?php echo $item_details['ebay_category_1_id']; ?>" class="" />
-                                <input type="hidden" name="wpl_ebay_item_specifics_category_id" id="ebay_item_specifics_category_id" value="<?php echo $item_specs_category_id; ?>" class="" />
-								<span  id="ebay_category_name_1" class="text_input" style="width:45%;float:left;line-height:2em;"><?php echo $item_details['ebay_category_1_name']; ?></span>
+								<input type="hidden" name="wpl_e2e_ebay_category_1_id" id="ebay_category_id_1" value="<?php echo wple_esc_data( $item_details['ebay_category_1_id'] ); ?>" class="" />
+                                <input type="hidden" name="wpl_ebay_item_specifics_category_id" id="ebay_item_specifics_category_id" value="<?php echo wple_esc_data( $item_specs_category_id ); ?>" class="" />
+								<span  id="ebay_category_name_1" class="text_input" style="width:45%;float:left;line-height:2em;"><?php echo wp_kses_post( (string) $item_details['ebay_category_1_name'] ); ?></span>
 								<div class="category_row_actions">
 									<input type="button" value="<?php echo __( 'select', 'wp-lister-for-ebay' ); ?>" class="button btn_select_ebay_category" onclick="">
 									<input type="button" value="<?php echo __( 'remove', 'wp-lister-for-ebay' ); ?>" class="button btn_remove_ebay_category" onclick="">
@@ -70,8 +70,8 @@
 	                                <?php wplister_tooltip(__('On the eBay UK, Ireland, Germany, Austria, Switzerland, and Italy sites you can list Store Inventory listings in two categories. On the eBay US and other sites, you cannot list Store Inventory listings in two categories.<br><br>
 	                                						You cannot list US eBay Motors vehicles in two categories. However, you can list Parts & Accessories in two categories. The Final Value Fee is based on the primary category in which the item is listed.', 'wp-lister-for-ebay')) ?>
 								</label>
-								<input type="hidden" name="wpl_e2e_ebay_category_2_id" id="ebay_category_id_2" value="<?php echo $item_details['ebay_category_2_id']; ?>" class="" />
-								<span  id="ebay_category_name_2" class="text_input" style="width:45%;float:left;line-height:2em;"><?php echo $item_details['ebay_category_2_name']; ?></span>
+								<input type="hidden" name="wpl_e2e_ebay_category_2_id" id="ebay_category_id_2" value="<?php echo wple_esc_data( $item_details['ebay_category_2_id'] ); ?>" class="" />
+								<span  id="ebay_category_name_2" class="text_input" style="width:45%;float:left;line-height:2em;"><?php echo wp_kses_post( (string) $item_details['ebay_category_2_name'] ); ?></span>
 								<div class="category_row_actions">
 									<input type="button" value="<?php echo __( 'select', 'wp-lister-for-ebay' ); ?>" class="button btn_select_ebay_category" onclick="">
 									<input type="button" value="<?php echo __( 'remove', 'wp-lister-for-ebay' ); ?>" class="button btn_remove_ebay_category" onclick="">
@@ -81,7 +81,7 @@
 
 							<?php if ( @$wpl_default_ebay_category_id && ! $item_details['ebay_category_1_id'] && ! empty($wpl_item['profile_id']) ) : ?>
 							<div style="position:relative; margin: 5px 10px; clear:both">
-                                <p><?php echo __( 'Conditions and item specifics are based on the category', 'wp-lister-for-ebay' ); ?>: <?php echo EbayCategoriesModel::getCategoryName( $wpl_default_ebay_category_id, $wpl_site_id ) ?></p>
+                                <p><?php echo __( 'Conditions and item specifics are based on the category', 'wp-lister-for-ebay' ); ?>: <?php echo wp_kses_post( (string) EbayCategoriesModel::getCategoryName( $wpl_default_ebay_category_id, $wpl_site_id ) ) ?></p>
 							</div>
 							<?php endif; ?>
 
@@ -98,8 +98,8 @@
                                 	<?php wplister_tooltip(__('<b>Store category</b><br>A custom category that the seller created in their eBay Store.<br><br>
                                 							eBay Stores sellers can create up to three levels of custom categories for their stores. Items can only be listed in root categories, or categories that have no child categories (subcategories).', 'wp-lister-for-ebay')) ?>
 								</label>
-								<input type="hidden" name="wpl_e2e_store_category_1_id" id="store_category_id_1" value="<?php echo $item_details['store_category_1_id']; ?>" class="" />
-								<span  id="store_category_name_1" class="text_input" style="width:45%;float:left;line-height:2em;"><?php echo $item_details['store_category_1_name']; ?></span>
+								<input type="hidden" name="wpl_e2e_store_category_1_id" id="store_category_id_1" value="<?php echo wple_esc_data( $item_details['store_category_1_id'] ); ?>" class="" />
+								<span  id="store_category_name_1" class="text_input" style="width:45%;float:left;line-height:2em;"><?php echo wp_kses_post( (string) $item_details['store_category_1_name'] ); ?></span>
 								<div class="category_row_actions">
 									<input type="button" value="<?php echo __( 'select', 'wp-lister-for-ebay' ); ?>" class="button btn_select_store_category" onclick="">
 									<input type="button" value="<?php echo __( 'remove', 'wp-lister-for-ebay' ); ?>" class="button btn_remove_store_category" onclick="">
@@ -112,8 +112,8 @@
                                 	<?php wplister_tooltip(__('<b>Store category</b><br>A custom category that the seller created in their eBay Store.<br><br>
                                 							eBay Stores sellers can create up to three levels of custom categories for their stores. Items can only be listed in root categories, or categories that have no child categories (subcategories).', 'wp-lister-for-ebay')) ?>
 								</label>
-								<input type="hidden" name="wpl_e2e_store_category_2_id" id="store_category_id_2" value="<?php echo $item_details['store_category_2_id']; ?>" class="" />
-								<span  id="store_category_name_2" class="text_input" style="width:45%;float:left;line-height:2em;"><?php echo $item_details['store_category_2_name']; ?></span>
+								<input type="hidden" name="wpl_e2e_store_category_2_id" id="store_category_id_2" value="<?php echo wple_esc_data( $item_details['store_category_2_id'] ); ?>" class="" />
+								<span  id="store_category_name_2" class="text_input" style="width:45%;float:left;line-height:2em;"><?php echo wp_kses_post( (string) $item_details['store_category_2_name'] ); ?></span>
 								<div class="category_row_actions">
 									<input type="button" value="<?php echo __( 'select', 'wp-lister-for-ebay' ); ?>" class="button btn_select_store_category" onclick="">
 									<input type="button" value="<?php echo __( 'remove', 'wp-lister-for-ebay' ); ?>" class="button btn_remove_store_category" onclick="">
@@ -137,8 +137,8 @@
 
 	<script type="text/javascript">
 
-		var wpl_site_id    = '<?php echo $wpl_site_id ?>';
-		var wpl_account_id = '<?php echo $wpl_account_id ?>';
+		var wpl_site_id    = '<?php echo intval( $wpl_site_id ) ?>';
+		var wpl_account_id = '<?php echo intval( $wpl_account_id ) ?>';
 		var wple_ajax_nonce = '<?php echo wp_create_nonce( 'wple_ajax_nonce' ); ?>';
 
 		/* recusive function to gather the full category path names */

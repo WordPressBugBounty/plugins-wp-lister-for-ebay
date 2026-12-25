@@ -147,7 +147,7 @@ class WPL_Model {
 		if ( ! is_object($res) ) {
 			if ( ! $this->is_ajax() && ! $this->is_rest() ) {
                 echo '<br>Unexpected error: eBay response is invalid. Response:<br>';
-                echo "<pre>";print_r($res);echo"</pre>";
+                echo "<pre>".wple_esc_data( $res )."</pre>";
             }
 
             // save errors and warnings as array of objects
@@ -469,7 +469,7 @@ class WPL_Model {
 		if ( $res->getMessage() ) { 
 			$class = ( $res->getAck() == 'Failure') ? 'error' : 'updated update-nag';
 			$extraMsg  = '<div id="message" class="'.$class.'" style="display:block !important;">';
-			$extraMsg .= $res->getMessage();
+			$extraMsg .= wp_kses_post( $res->getMessage() );
 			$extraMsg .= '</div>';
 			if ( ! $this->is_ajax() && ! $this->is_rest() ) {
 				echo $extraMsg;
@@ -480,7 +480,7 @@ class WPL_Model {
 			$errorObj->SeverityCode = 'Info';
 			$errorObj->ErrorCode 	= 101;
 			$errorObj->ShortMessage = __( 'Additional details about this error', 'wp-lister-for-ebay' );
-			$errorObj->LongMessage 	= $res->getMessage();
+			$errorObj->LongMessage 	= wp_kses_post( $res->getMessage() );
 			$errorObj->HtmlMessage 	= $extraMsg;
 			$errors[] = $errorObj;
 		}

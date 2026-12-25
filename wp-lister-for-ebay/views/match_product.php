@@ -75,7 +75,7 @@
                 <option value="title" data-value="<?php echo htmlspecialchars( $wpl_query_product->get_title() ) ?>" <?php if ( $wpl_query_select == 'title' ): ?>selected="selected"<?php endif; ?> ><?php echo __( 'Title', 'wp-lister-for-ebay' ); ?></option>
                 <option value="sku"   data-value="<?php echo htmlspecialchars( $wpl_query_product->get_sku() )              ?>" <?php if ( $wpl_query_select == 'sku'   ): ?>selected="selected"<?php endif; ?> ><?php echo __( 'SKU', 'wp-lister-for-ebay' );   ?></option>
                 <?php foreach ($wpl_query_product_attributes as $attribute_label => $attribute_value) : ?>
-                    <option value="<?php echo $attribute_label ?>" data-value="<?php echo htmlspecialchars( $attribute_value ) ?>" <?php if ( $wpl_query_select == $attribute_label ): ?>selected="selected"<?php endif; ?> ><?php echo $attribute_label ?></option>
+                    <option value="<?php echo wple_esc_data( $attribute_label ) ?>" data-value="<?php echo htmlspecialchars( $attribute_value ) ?>" <?php if ( $wpl_query_select == $attribute_label ): ?>selected="selected"<?php endif; ?> ><?php echo wple_esc_data( $attribute_label ) ?></option>
                 <?php endforeach; ?>
             </select>
             <input type="submit" name="submit" value="<?php echo 'Search' ?>"   onclick="WPLE_ProductMatcher_submitQuery();return false;" class="button" />
@@ -88,21 +88,21 @@
     <?php foreach ($wpl_products as $product ) : ?>
     
         <tr><td class="img">
-            <a href="<?php echo $product->itemWebUrl ?>" title="Click on the image to open this product on eBay" target="_blank">
+            <a href="<?php echo esc_url( $product->itemWebUrl ) ?>" title="Click on the image to open this product on eBay" target="_blank">
                 <?php if ( isset( $product->thumbnailImages[0]->imageUrl ) ) : ?>
-                    <img src="<?php echo $product->thumbnailImages[0]->imageUrl ?>" height="50" />
+                    <img src="<?php echo esc_url( $product->thumbnailImages[0]->imageUrl ) ?>" height="50" />
                 <?php endif; ?>
             </a>
         </td><td class="info hover">
-            <?php echo $product->title ?><br>
+            <?php echo wple_esc_data( $product->title ) ?><br>
 
             <small>
             <?php if ( isset( $product->legacyItemId ) ) : ?>
-                EPID: <?php echo $product->legacyItemId ?><br>
+                EPID: <?php echo wple_esc_data( $product->legacyItemId ) ?><br>
             <?php endif; ?>
 
             <?php if ( isset( $product->listingMarketplaceId ) ) : ?>
-                Domain: <?php echo $product->listingMarketplaceId ?><br>
+                Domain: <?php echo wple_esc_data( $product->listingMarketplaceId ) ?><br>
             <?php endif; ?>
             </small>
 
@@ -113,10 +113,10 @@
                 <br>
             <?php endif; ?>
     
-            <a href="<?php echo $product->itemWebUrl ?>" target="_blank" class="button button-small">
+            <a href="<?php echo esc_url( $product->itemWebUrl ) ?>" target="_blank" class="button button-small">
                 Details
             </a>
-            <a href="#" onclick="jQuery('#wpl_ebay_epid').prop('value','<?php echo $product->legacyItemId ?>');tb_remove();return false;" class="button button-small">
+            <a href="#" onclick="jQuery('#wpl_ebay_epid').prop('value','<?php echo esc_attr( esc_js( $product->legacyItemId ) ) ?>');tb_remove();return false;" class="button button-small">
                 Select
             </a>
 
@@ -126,7 +126,7 @@
     </table>
     <?php else : ?>
         <p>
-            <?php echo sprintf( __( 'There were no products found for query %s.', 'wp-lister-for-ebay' ), $wpl_query ) ?>
+            <?php echo sprintf( __( 'There were no products found for query %s.', 'wp-lister-for-ebay' ), wple_esc_data( $wpl_query ) ) ?>
         </p>
     <?php endif; ?>
 

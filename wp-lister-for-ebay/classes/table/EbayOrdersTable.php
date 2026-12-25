@@ -77,7 +77,7 @@ class EbayOrdersTable extends WP_List_Table {
             case 'CheckoutStatus':
             case 'CompleteStatus':
             case 'status':
-                return $item[$column_name];
+                return wple_esc_data( $item[$column_name] );
             case 'total':
                 return number_format( $item[$column_name], 2, ',', '.' );
             case 'date_created':
@@ -89,7 +89,7 @@ class EbayOrdersTable extends WP_List_Table {
                 $time = get_date_from_gmt( $item[ $column_name ], 'H:i' );
                 return sprintf('%1$s <br><span style="color:silver">%2$s</span>', $date, $time );
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
     
@@ -170,9 +170,9 @@ class EbayOrdersTable extends WP_List_Table {
 
 
         // item title
-        $title = $item['buyer_name'];
+        $title = wple_esc_data( $item['buyer_name'] );
         if ( $item['buyer_userid'] ) {
-            $title .= ' <i style="color:silver">'.$item['buyer_userid'].'</i>';
+            $title .= ' <i style="color:silver">'.wple_esc_data( $item['buyer_userid'] ).'</i>';
         }
 
         $item_details = maybe_unserialize( $item['details'] );
@@ -214,7 +214,7 @@ class EbayOrdersTable extends WP_List_Table {
         }
 
         if ( $item['currency'] ) {
-            $display_price = $item['total'] .' '. $item['currency'];
+            $display_price = wple_esc_data( $item['total'] .' '. $item['currency'] );
         } else {
             $display_price = wc_price( $item['total'] );
         }
@@ -237,7 +237,7 @@ class EbayOrdersTable extends WP_List_Table {
 
         if ( $tipmsgs ) {
             $img_url  = WPLE_PLUGIN_URL . 'img/icon-success.png';
-            $icon     = '&nbsp;<img src="'.$img_url.'" style="height:12px; padding:0;" class="tips" data-tip="'.$tipmsgs.'"/>';                            
+            $icon     = '&nbsp;<img src="'.$img_url.'" style="height:12px; padding:0;" class="tips" data-tip="'.wple_esc_tip( $tipmsgs ).'"/>';                            
         }
 
         /******/
@@ -252,8 +252,8 @@ class EbayOrdersTable extends WP_List_Table {
     function column_buyer_name($item){
         //Return buyer name and ID
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
-            /*$1%s*/ $item['buyer_name'],
-            /*$2%s*/ $item['buyer_userid']
+            /*$1%s*/ wple_esc_data( $item['buyer_name'] ),
+            /*$2%s*/ wple_esc_data( $item['buyer_userid'] )
         );
     }
     function column_PaymentMethod($item){
@@ -277,7 +277,7 @@ class EbayOrdersTable extends WP_List_Table {
                 break;
             default:
                 $color = 'darkorange';
-                $value = $item['eBayPaymentStatus'];
+                $value = wple_esc_data( $item['eBayPaymentStatus'] );
         }
 
         $item_details = maybe_unserialize( $item['details'] );
@@ -293,7 +293,7 @@ class EbayOrdersTable extends WP_List_Table {
         
         // return formatted html
         return sprintf('<span>%1$s</span><br><span style="color:%2$s">%3$s</span><br><small style="color:gray;">%4$s</small>',
-            /*$1%s*/ apply_filters( 'wple_order_payment_method', $item['PaymentMethod'], $item, $item_details ),
+            /*$1%s*/ apply_filters( 'wple_order_payment_method', wple_esc_data( $item['PaymentMethod'] ), $item, $item_details ),
             /*$2%s*/ $color,
             /*$3%s*/ $value,
             /*$4%s*/ $paid
@@ -317,7 +317,7 @@ class EbayOrdersTable extends WP_List_Table {
                 break;
             default:
                 $color = 'black';
-                $value = $item['CompleteStatus'];
+                $value = wple_esc_data( $item['CompleteStatus'] );
         }
 
         $item_details = maybe_unserialize( $item['details'] );
@@ -332,13 +332,13 @@ class EbayOrdersTable extends WP_List_Table {
             /*$1%s*/ $color,
             /*$2%s*/ $value,
             /*$2%s*/ 'silver',
-            /*$2%s*/ $item['CheckoutStatus'],
+            /*$2%s*/ wple_esc_data( $item['CheckoutStatus'] ),
             /*$2%s*/ $shipped_status
         );
 	}
 	  
     function column_account($item) {
-        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? WPLE()->accounts[ $item['account_id'] ]->title : 'NONE';
+        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? wple_esc_data( WPLE()->accounts[ $item['account_id'] ]->title ) : 'NONE';
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
             /*$1%s*/ $account_title,
             /*$2%s*/ EbayController::getEbaySiteCode( $item['site_id'] )
@@ -556,9 +556,9 @@ class EbayOrdersTable extends WP_List_Table {
             <select name="account_id">
                 <option value=""><?php _e( 'All accounts', 'wp-lister-for-ebay' ) ?></option>
                 <?php foreach ( WPLE()->accounts as $account ) : ?>
-                    <option value="<?php echo $account->id ?>"
+                    <option value="<?php echo wple_esc_data( $account->id ) ?>"
                         <?php if ( $account_id == $account->id ) echo 'selected'; ?>
-                        ><?php echo $account->title ?></option>
+                        ><?php echo wple_esc_data( $account->title ) ?></option>
                 <?php endforeach; ?>
             </select>            
 

@@ -194,7 +194,7 @@ class WPLE_eBaySite extends WPL_Core {
 
 		if ( sizeof( $data ) > 0 ) {
 			$result = $wpdb->insert( $table, $data );
-			echo $wpdb->last_error;
+			echo wple_esc_data( $wpdb->last_error );
 
 			$this->id = $wpdb->insert_id;
 			return $wpdb->insert_id;		
@@ -217,7 +217,7 @@ class WPLE_eBaySite extends WPL_Core {
 
 		if ( sizeof( $data ) > 0 ) {
 			$result = $wpdb->update( $table, $data, array( 'id' => $this->id ) );
-			echo $wpdb->last_error;
+			echo wple_esc_data( $wpdb->last_error );
 			// echo "<pre>";print_r($wpdb->last_query);echo"</pre>";#die();
 			// return $wpdb->insert_id;		
 		}

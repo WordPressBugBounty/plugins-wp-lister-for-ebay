@@ -13,13 +13,13 @@
         foreach ( $persons as $person ):
     ?>
         <div class="address">
-            <div class="id">ID: <?php echo $person->getId(); ?></div>
-            <h4><?php echo $person->getCompany(); ?></h4>
-            <p><?php echo $person->getStreet1() .' '. $person->getStreet2() .', '. $person->getCity() .' '. $person->getState() .', '. $person->getCountry(); ?></p>
-            <p><?php echo $person->getPhone() .' / '. $person->getEmail(); ?></p>
+            <div class="id">ID: <?php echo wple_esc_data( $person->getId() ); ?></div>
+            <h4><?php echo wple_esc_data( $person->getCompany() ); ?></h4>
+            <p><?php echo wple_esc_data( $person->getStreet1() .' '. $person->getStreet2() .', '. $person->getCity() .' '. $person->getState() .', '. $person->getCountry() ); ?></p>
+            <p><?php echo wple_esc_data( $person->getPhone() .' / '. $person->getEmail() ); ?></p>
             <p>
-                <a class="edit-person" data-id="<?php echo $person->getId(); ?>" href="#">Edit</a> |
-                <a class="delete delete-person" data-id="<?php echo $person->getId(); ?>" href="#">Delete</a>
+                <a class="edit-person" data-id="<?php echo wple_esc_data( $person->getId() ); ?>" href="#">Edit</a> |
+                <a class="delete delete-person" data-id="<?php echo wple_esc_data( $person->getId() ); ?>" href="#">Delete</a>
             </p>
         </div>
     <?php

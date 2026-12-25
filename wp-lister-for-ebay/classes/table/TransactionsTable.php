@@ -79,7 +79,7 @@ class TransactionsTable extends WP_List_Table {
             case 'CheckoutStatus':
             case 'CompleteStatus':
             case 'status':
-                return $item[$column_name];
+                return wple_esc_data( $item[$column_name] );
             case 'price':
                 return number_format( $item[$column_name], 2, ',', '.' );
             case 'date_created':
@@ -88,7 +88,7 @@ class TransactionsTable extends WP_List_Table {
                 $time = get_date_from_gmt( $item[ $column_name ], 'H:i' );
                 return sprintf('%1$s <br><span style="color:silver">%2$s</span>', $date, $time );
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
     
@@ -124,9 +124,9 @@ class TransactionsTable extends WP_List_Table {
         );
 
         // item title
-        $title = $item['item_title'];
+        $title = wple_esc_data( $item['item_title'] );
         if ( $item['order_id'] ) {
-            $title .= '<br><i style="color:silver">#'.$item['order_id'].'</i>';
+            $title .= '<br><i style="color:silver">#'.wple_esc_data( $item['order_id'] ).'</i>';
         }
 
         //Return the title contents
@@ -139,22 +139,22 @@ class TransactionsTable extends WP_List_Table {
     function column_item_id($item){
         //Return buyer name and ID
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
-            /*$1%s*/ $item['item_id'],
-            /*$2%s*/ $item['transaction_id']
+            /*$1%s*/ wple_esc_data( $item['item_id'] ),
+            /*$2%s*/ wple_esc_data( $item['transaction_id'] )
         );
     }
     function column_buyer_name($item){
         //Return buyer name and ID
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
-            /*$1%s*/ $item['buyer_name'],
-            /*$2%s*/ $item['buyer_userid']
+            /*$1%s*/ wple_esc_data( $item['buyer_name'] ),
+            /*$2%s*/ wple_esc_data( $item['buyer_userid'] )
         );
     }
     function column_PaymentMethod($item){
         //Return buyer name and ID
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
-            /*$1%s*/ $item['PaymentMethod'],
-            /*$2%s*/ $item['eBayPaymentStatus']
+            /*$1%s*/ wple_esc_data( $item['PaymentMethod'] ),
+            /*$2%s*/ wple_esc_data( $item['eBayPaymentStatus'] )
         );
     }
 
@@ -171,19 +171,19 @@ class TransactionsTable extends WP_List_Table {
 				break;
             default:
                 $color = 'black';
-                $value = $item['CompleteStatus'];
+                $value = wple_esc_data( $item['CompleteStatus'] );
         }
 
         //Return the title contents
         return sprintf('<span style="color:%1$s">%2$s</span><br><span style="color:silver">%3$s</span>',
             /*$1%s*/ $color,
             /*$2%s*/ $value,
-            /*$2%s*/ $item['CheckoutStatus']
+            /*$2%s*/ wple_esc_data( $item['CheckoutStatus'] )
         );
 	}
 	  
     function column_account($item) {
-        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? WPLE()->accounts[ $item['account_id'] ]->title : 'NONE';
+        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? wple_esc_data( WPLE()->accounts[ $item['account_id'] ]->title ) : 'NONE';
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
             /*$1%s*/ $account_title,
             /*$2%s*/ EbayController::getEbaySiteCode( $item['site_id'] )

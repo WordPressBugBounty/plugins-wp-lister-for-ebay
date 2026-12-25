@@ -61,9 +61,9 @@ if ( preg_match_all("/<ShortMessage>(.*)<\/ShortMessage>/", $res, $matches_sm) )
 		$ec = $matches_ec[1][$key];
 		$sc = $matches_sc[1][$key];
 		$lm = $matches_lm[1][$key];
-		$errors .= '<b>'.$sc.':</b> ';
-		$errors .= $sm . ' ('.$ec.')<br>';
-		$errors .= $lm.'<br>';
+		$errors .= '<b>'.wple_esc_data( $sc ).':</b> ';
+		$errors .= wple_esc_data( $sm ) . ' ('.wple_esc_data( $ec ).')<br>';
+		$errors .= wple_esc_data( $lm ).'<br>';
 	}
 
 	// show extra <Message>
@@ -74,7 +74,7 @@ if ( preg_match_all("/<ShortMessage>(.*)<\/ShortMessage>/", $res, $matches_sm) )
 		}
 		$message = str_replace("\n", ' ', $message);
 		$message = str_replace('  ', ' ', $message);
-		$errors .= '<br><b>Message: </b> ' . $message . '<br>';
+		$errors .= '<br><b>Message: </b> ' . wp_kses_post( (string) $message ) . '<br>';
 	}
 
 }
@@ -180,7 +180,7 @@ $REQUEST_URI = remove_query_arg( 'height', $REQUEST_URI );
 			<form method="post" action="<?php echo admin_url('admin.php?page=wplister-log'); ?>" onsubmit="jQuery('#support_request_wrap').slideUp();" target="_blank" >
                 <?php wp_nonce_field( 'wple_send_to_support' ); ?>
 				<input type="hidden" name="action" value="wple_send_log_to_support" />
-				<input type="hidden" name="log_id" value="<?php echo $wpl_row->id ?>" />
+				<input type="hidden" name="log_id" value="<?php echo wple_esc_data( $wpl_row->id ) ?>" />
 				<input type="hidden" name="send_to_support" value="yes" />
 
 				<h2><?php echo __( 'Send to support', 'wp-lister-for-ebay' ) ?></h2>
@@ -203,22 +203,22 @@ $REQUEST_URI = remove_query_arg( 'height', $REQUEST_URI );
 
 		<div style="float:right;margin-top:10px;">
 			<a href="#" onclick="jQuery('#support_request_wrap').slideToggle();return false;" class="button"><?php echo __( 'Send to support', 'wp-lister-for-ebay' ) ?></a>&nbsp;
-			<a href="<?php echo $REQUEST_URI ?>&new_tab=yes" target="_blank" class="button">Open in new tab</a>
+			<a href="<?php echo esc_url( $REQUEST_URI ) ?>&new_tab=yes" target="_blank" class="button">Open in new tab</a>
 		</div>
 	<?php endif; ?>
 
-    <h2>Call: <?php echo $wpl_row->callname ?> (#<?php echo $wpl_row->id ?>)</h2>
+    <h2>Call: <?php echo wple_esc_data( $wpl_row->callname ) ?> (#<?php echo wple_esc_data( $wpl_row->id ) ?>)</h2>
 
     <?php if ( ! $account_exists && $wpl_row->account_id ) : ?>
 	<div class="error">
 		<p>
-			Warning: The account ID <?php echo $wpl_row->account_id ?> does not exist.
+			Warning: The account ID <?php echo wple_esc_data( $wpl_row->account_id ) ?> does not exist.
 		</p>
 	</div>
 	<?php endif; ?>
 
     <h3>Request URL</h3>
-    <pre><?php echo $url ?></pre>
+    <pre><?php echo wple_esc_data( $url ) ?></pre>
 
     <?php if ( $errors ) : ?>
 	    <h3>Errors</h3>
@@ -234,18 +234,18 @@ $REQUEST_URI = remove_query_arg( 'height', $REQUEST_URI );
     <?php if ( $account_exists ) : ?>
     <h3>Account Details</h3>
     <pre>
-    	Account Name : <?php echo $ebay_account->title ?>
+    	Account Name : <?php echo wple_esc_data( $ebay_account->title ) ?>
 
-    	Account User : <?php echo $ebay_account->user_name ?>
+    	Account User : <?php echo wple_esc_data( $ebay_account->user_name ) ?>
 
-    	Account ID   : <?php echo $wpl_row->account_id ?>
+    	Account ID   : <?php echo wple_esc_data( $wpl_row->account_id ) ?>
 
-    	eBay Site    : <?php echo $ebay_account->site_code ?> (<?php echo $ebay_account->site_id ?>)</pre>
+    	eBay Site    : <?php echo wple_esc_data( $ebay_account->site_code ) ?> (<?php echo wple_esc_data( $ebay_account->site_id ) ?>)</pre>
 	<?php endif; ?>
 
     <h3>Debug Info</h3>
     <pre>
-    	WP-Lister : <?php echo $wpl_version ?> <?php echo WPLE_IS_LITE_VERSION ? '' : 'Pro' ?>
+    	WP-Lister : <?php echo wple_esc_data( $wpl_version ) ?> <?php echo WPLE_IS_LITE_VERSION ? '' : 'Pro' ?>
 
     	WC        : <?php echo WC_VERSION ?>
     	DB        : <?php echo get_option('wplister_db_version') ?>
@@ -257,13 +257,13 @@ $REQUEST_URI = remove_query_arg( 'height', $REQUEST_URI );
 
     	Charset   : <?php echo get_bloginfo ( 'charset' ) ?>
 
-    	Account   : <?php echo $wpl_row->account_id ?>
+    	Account   : <?php echo wple_esc_data( $wpl_row->account_id ) ?>
 
     	Site URL  : <?php echo get_bloginfo ( 'wpurl' ) ?>
 
     	Admin     : <?php echo get_bloginfo ( 'admin_email' ) ?>
 
-    	Email     : <?php echo get_option('wplister_license_email') ?>
+    	Email     : <?php echo wple_esc_data( get_option('wplister_license_email') ) ?>
     </pre>
 
 </body>

@@ -105,20 +105,20 @@
                             <?php foreach ($wpl_available_roles as $role => $role_name) : ?>
                             	<tr>
                             		<th style="text-align: left">
-		                                <?php echo $role_name; ?>
+		                                <?php echo wple_esc_data( $role_name ); ?>
 		                            </th>
 
 		                            <?php foreach ($wpl_caps as $cap => $cap_name ) : ?>
                             		<td>
 		                                <input type="checkbox"
-		                                    	name="wpl_permissions[<?php echo $role ?>][<?php echo $cap ?>]"
-		                                       	id="wpl_permissions_<?php echo $role.'_'.$cap ?>" class="checkbox_cap"
+		                                    	name="wpl_permissions[<?php echo wple_esc_data( $role ) ?>][<?php echo wple_esc_data( $cap ) ?>]"
+		                                       	id="wpl_permissions_<?php echo wple_esc_data( $role.'_'.$cap ) ?>" class="checkbox_cap"
 		                                       	<?php if ( isset( $wpl_wp_roles[ $role ]['capabilities'][ $cap ] ) ) : ?>
 		                                       		checked
 		                                   		<?php endif; ?>
 		                                       	/>
-		                                       	<label for="wpl_permissions_<?php echo $role.'_'.$cap ?>">
-				                               		<?php echo $cap_name; ?>
+		                                       	<label for="wpl_permissions_<?php echo wple_esc_data( $role.'_'.$cap ) ?>">
+				                               		<?php echo wple_esc_data( $cap_name ); ?>
 				                               	</label>
 			                            </td>
 		                            <?php endforeach; ?>
@@ -677,7 +677,7 @@
 									$shipping_providers = apply_filters( 'wple_available_shipping_providers', $shipping_providers );
 									foreach ( $shipping_providers as $provider ):
 										?>
-                                        <option value="<?php echo esc_attr( $provider ); ?>" <?php selected( $provider, $wpl_default_shipping_service ); ?>><?php echo $provider; ?></option>
+                                        <option value="<?php echo esc_attr( $provider ); ?>" <?php selected( $provider, $wpl_default_shipping_service ); ?>><?php echo wple_esc_data( $provider ); ?></option>
 									<?php
 									endforeach;
 									?>
@@ -957,7 +957,7 @@
                                 <select id="wpl-option-process_order_sales_tax_rate_id" name="wpl_e2e_process_order_sales_tax_rate_id" class="required-entry select fixed_tax">
                                     <option value="">-- <?php echo __( 'no tax rate', 'wp-lister-for-ebay' ); ?> --</option>
 		                            <?php foreach ($wpl_tax_rates as $rate) : ?>
-                                        <option value="<?php echo esc_attr($rate->tax_rate_id) ?>" <?php if ( $wpl_process_order_sales_tax_rate_id == $rate->tax_rate_id ): ?>selected="selected"<?php endif; ?>><?php echo $rate->tax_rate_name ?> <?php echo $rate->tax_rate_class ? '('.$rate->tax_rate_class.')' : '' ?></option>
+                                        <option value="<?php echo esc_attr($rate->tax_rate_id) ?>" <?php if ( $wpl_process_order_sales_tax_rate_id == $rate->tax_rate_id ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $rate->tax_rate_name ) ?> <?php echo $rate->tax_rate_class ? '('.wple_esc_data( $rate->tax_rate_class ).')' : '' ?></option>
 		                            <?php endforeach; ?>
                                 </select>
                                 <p class="desc fixed_tax" style="display: block;">
@@ -975,7 +975,7 @@
                                 <select id="wpl-option-process_order_tax_rate_id" name="wpl_e2e_process_order_tax_rate_id" class="required-entry select fixed_tax">
                                     <option value="">-- <?php echo __( 'no tax rate', 'wp-lister-for-ebay' ); ?> --</option>
 		                            <?php foreach ($wpl_tax_rates as $rate) : ?>
-                                        <option value="<?php echo esc_attr($rate->tax_rate_id) ?>" <?php if ( $wpl_process_order_tax_rate_id == $rate->tax_rate_id ): ?>selected="selected"<?php endif; ?>><?php echo $rate->tax_rate_name ?> <?php echo $rate->tax_rate_class ? '('.$rate->tax_rate_class.')' : '' ?></option>
+                                        <option value="<?php echo esc_attr($rate->tax_rate_id) ?>" <?php if ( $wpl_process_order_tax_rate_id == $rate->tax_rate_id ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $rate->tax_rate_name ) ?> <?php echo $rate->tax_rate_class ? '('.wple_esc_data( $rate->tax_rate_class ).')' : '' ?></option>
 		                            <?php endforeach; ?>
                                 </select>
                                 <p class="desc fixed_tax" style="display: block;">
@@ -1286,7 +1286,7 @@
 							<select id="wpl-option-local_timezone" name="wpl_e2e_option_local_timezone" class="required-entry select">
 								<option value="">-- <?php echo __( 'no timezone selected', 'wp-lister-for-ebay' ); ?> --</option>
 								<?php foreach ($wpl_timezones as $tz_id => $tz_name) : ?>
-									<option value="<?php echo esc_attr($tz_id) ?>" <?php if ( $wpl_option_local_timezone == $tz_id ): ?>selected="selected"<?php endif; ?>><?php echo $tz_name ?></option>
+									<option value="<?php echo esc_attr($tz_id) ?>" <?php if ( $wpl_option_local_timezone == $tz_id ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $tz_name ) ?></option>
 								<?php endforeach; ?>
 							</select>
 							<p class="desc" style="display: block;">

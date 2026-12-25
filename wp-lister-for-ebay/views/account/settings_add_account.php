@@ -22,8 +22,8 @@
             <?php unset( $wpl_ebay_sites[100] ); // remove eBay Motors - signin url doesn't exist ?>
             <?php foreach ( $wpl_ebay_sites as $site_id => $site_title ) : ?>
                 <option
-                        value="<?php echo $site_id ?>"
-                ><?php echo $site_title ?></option>
+                        value="<?php echo wple_esc_data( $site_id ) ?>"
+                ><?php echo wple_esc_data( $site_title ) ?></option>
             <?php endforeach; ?>
         </select>
 
@@ -44,7 +44,7 @@
                 In order to add a new eBay account to WP-Lister you need to:
             <ol>
                 <li>
-                    <a id="btn_oauth_connect" href="<?php echo $wpl_oauth_url; ?>" class="button-primary" target="_blank" style="float:right;" >Connect with eBay</a>
+                    <a id="btn_oauth_connect" href="<?php echo esc_url( $wpl_oauth_url ); ?>" class="button-primary" target="_blank" style="float:right;" >Connect with eBay</a>
                     <?php echo __( 'Click "Connect with eBay" to sign in to eBay and grant access for WP-Lister', 'wp-lister-for-ebay' ) ?>
                     <br>
                     <small>This will open the eBay Sign In page in a new window.</small><br>

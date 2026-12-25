@@ -111,7 +111,7 @@ class ListingsTable extends WP_List_Table {
                 $custom_column = apply_filters( 'wple_listing_column_'.$column_name, $custom_column, $item );
                 if ( $custom_column !== NULL ) return $custom_column;
 
-                return print_r($item,true); // show the whole array for troubleshooting purposes (fallback)
+                return wple_esc_data( $item ); // show the whole array for troubleshooting purposes (fallback)
         }
     }
 
@@ -155,10 +155,10 @@ class ListingsTable extends WP_List_Table {
             'wple_unlock'          => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_unlock',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Unlock', 'wp-lister-for-ebay' )),
             'wple_verify'          => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_verify',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Verify', 'wp-lister-for-ebay' )),
             'wple_publish2e'       => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_publish2e',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Publish', 'wp-lister-for-ebay' )),
-            'wple_open'            => sprintf('<a href="%s" target="_blank">%s</a>',$item['ViewItemURL'],__( 'View on eBay', 'wp-lister-for-ebay' )),
+            'wple_open'            => sprintf('<a href="%s" target="_blank">%s</a>',esc_url( $item['ViewItemURL'] ),__( 'View on eBay', 'wp-lister-for-ebay' )),
             'wple_revise'          => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_revise',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Revise', 'wp-lister-for-ebay' )),
             'wple_end_item'        => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_end_item',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'End Listing', 'wp-lister-for-ebay' )),
-            #'open'           => sprintf('<a href="%s" target="_blank">%s</a>',$item['ViewItemURL'],__( 'Open in new tab', 'wp-lister-for-ebay' )),
+            #'open'           => sprintf('<a href="%s" target="_blank">%s</a>',esc_url( $item['ViewItemURL'] ),__( 'Open in new tab', 'wp-lister-for-ebay' )),
             'wple_relist'          => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_relist',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Relist', 'wp-lister-for-ebay' )),
             'wple_update'          => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_update',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Update from eBay', 'wp-lister-for-ebay' )),
             'wple_delete'          => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_delete_listing',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Delete', 'wp-lister-for-ebay' )),
@@ -174,7 +174,7 @@ class ListingsTable extends WP_List_Table {
 
         // make title link to products edit page
         $post_id = @$item['parent_id'] ? $item['parent_id'] : $item['post_id'];
-        $listing_title = '<a class="product_title_link" href="post.php?post='.$post_id.'&action=edit">'.$listing_title.'</a>';
+        $listing_title = '<a class="product_title_link" href="post.php?post='.$post_id.'&action=edit">'.wple_esc_data( $listing_title ).'</a>';
 
         // show single (split) variation indicator
         if ( @$item['parent_id'] > 0 ) {
@@ -234,7 +234,7 @@ class ListingsTable extends WP_List_Table {
             if ( $item_details->Site != $site_name && $item_details->Site != 'eBayMotors' ) {
                 $tip_msg = "This item's listing profile uses a different eBay site ($site_name) than this item was originally listed on ({$item_details->Site}).<br><br>Please make sure you only assign profiles that use eBay {$item_details->Site}. To list this item on another site you have to end the listing first.";
                 $img_url  = WPLE_PLUGIN_URL . 'img/error.gif';
-                $listing_title .= '&nbsp;<img src="'.$img_url.'" style="height:12px; padding:0;" class="tips" data-tip="'.$tip_msg.'"/>&nbsp;';
+                $listing_title .= '&nbsp;<img src="'.$img_url.'" style="height:12px; padding:0;" class="tips" data-tip="'.wple_esc_tip( $tip_msg ).'"/>&nbsp;';
             }
         }
 
@@ -254,7 +254,7 @@ class ListingsTable extends WP_List_Table {
             $tips_warnings = array();
             if ( is_array( $history ) ) {
                 foreach ($history['errors'] as $result) {
-                    $tips_errors[] = '<b>'.$result->SeverityCode.':</b> '.$result->ShortMessage.' ('.$result->ErrorCode.')';
+                    $tips_errors[] = '<b>'.wple_esc_data( $result->SeverityCode ).':</b> '.wp_kses_post( (string) $result->ShortMessage ).' ('.wple_esc_data( $result->ErrorCode ).')';
                 }
                 foreach ($history['warnings'] as $result) {
                     // hide redundant warnings like:
@@ -262,7 +262,7 @@ class ListingsTable extends WP_List_Table {
                     // 21917092 - Warning: Requested Quantity revision is redundant.
                     // 21916620 - Warning: Variations with quantity '0' will be removed
                     if ( in_array( $result->ErrorCode, array( 21917091, 21917092, 21916620 ) ) ) continue;
-                    $tips_warnings[] = '<b>'.$result->SeverityCode.':</b> '.$result->ShortMessage.' ('.$result->ErrorCode.')';
+                    $tips_warnings[] = '<b>'.wple_esc_data( $result->SeverityCode ).':</b> '.wp_kses_post( (string) $result->ShortMessage ).' ('.wple_esc_data( $result->ErrorCode ).')';
                 }
             }
             if ( ! empty( $tips_errors ) ) {
@@ -407,7 +407,7 @@ class ListingsTable extends WP_List_Table {
             $first_variation = reset( $variations );
             if ( is_array( $first_variation['variation_attributes'] ) ) {
                 foreach ($first_variation['variation_attributes'] as $name => $value) {
-                    $variations_html .= $name;
+                    $variations_html .= wple_esc_data( $name );
                     $variations_html .= '</th><th>';
                 }
             }
@@ -427,7 +427,7 @@ class ListingsTable extends WP_List_Table {
                 foreach ($var['variation_attributes'] as $name => $value) {
                     // $variations_html .= $name.': '.$value ;
                     $variations_html .= '<td>';
-                    $variations_html .= $value ;
+                    $variations_html .= wple_esc_data( $value );
                     $variations_html .= '</td>';
                 }
                 // $variations_html .= '('.$var['sku'].') ';
@@ -435,7 +435,7 @@ class ListingsTable extends WP_List_Table {
 
                 // column: SKU
                 $variations_html .= '<td>';
-                $variations_html .= $var['sku'] ? $var['sku'] : '<span style="color:darkred">SKU is missing!</span';
+                $variations_html .= $var['sku'] ? wple_esc_data( $var['sku'] ) : '<span style="color:darkred">SKU is missing!</span';
                 $variations_html .= !empty($var['is_default']) ? '&nbsp;<span class="tips" data-tip="'.__( 'Default variation', 'wp-lister-for-ebay' ).'">*</span>' : '';
                 $variations_html .= '</td>';
 
@@ -444,7 +444,7 @@ class ListingsTable extends WP_List_Table {
                 $profile_start_price = !empty($profile_data['details']['start_price']) ? $profile_data['details']['start_price'] : 0;
                 $price = ListingsModel::applyProfilePrice( $var['price'], $profile_start_price );
                 //$variations_html .= $this->number_format( $price, 2 );
-                $variations_html .= $price;
+                $variations_html .= wple_esc_data( $price );
 
                 $variations_html .= '</td></tr>';
 
@@ -475,12 +475,12 @@ class ListingsTable extends WP_List_Table {
 
                     // first column: quantity
                     $variations_html .= '<tr><td colspan="2" align="left"><b>';
-                    $variations_html .= $addonGroup->name;
+                    $variations_html .= wple_esc_data( $addonGroup->name );
                     $variations_html .= '</b></td></tr>';
 
                     foreach ($addonGroup->options as $addon) {
                         $variations_html .= '<tr><td align="left">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-                        $variations_html .= $addon->name;
+                        $variations_html .= wple_esc_data( $addon->name );
                         $variations_html .= '</td><td align="right">';
                         $variations_html .= $this->number_format( $addon->price, 2 );
                         $variations_html .= '</td></tr>';
@@ -530,12 +530,12 @@ class ListingsTable extends WP_List_Table {
             if ( 'RelistAfterHours' == $profile_details['autorelist_condition'] ) {
 
                 if ( ! @$profile_details['autorelist_after_hours'] ) return;
-                $html .= '<br><span style="color:inherit; font-size:11px;"><i>AutoRelist enabled: relist after '.$profile_details['autorelist_after_hours'].' hours</i></span>';
+                $html .= '<br><span style="color:inherit; font-size:11px;"><i>AutoRelist enabled: relist after '.wple_esc_data( $profile_details['autorelist_after_hours'] ).' hours</i></span>';
 
             } elseif ( 'RelistAtTimeOfDay' == $profile_details['autorelist_condition'] ) {
 
                 if ( ! @$profile_details['autorelist_at_timeofday'] ) return;
-                $html .= '<br><span style="color:inherit; font-size:11px;"><i>AutoRelist enabled: relist at '.$profile_details['autorelist_at_timeofday'].'</i></span>';
+                $html .= '<br><span style="color:inherit; font-size:11px;"><i>AutoRelist enabled: relist at '.wple_esc_data( $profile_details['autorelist_at_timeofday'] ).'</i></span>';
 
             } else { // RelistImmediately
 
@@ -572,7 +572,7 @@ class ListingsTable extends WP_List_Table {
             $tips_warnings = array();
             if ( is_array( $history ) ) {
                 foreach ($history['errors'] as $i => $result) {
-                    $tips_errors[] = '<b>'.$result->SeverityCode.':</b> '.$result->ShortMessage.' ('.$result->ErrorCode.') <a href="#" onclick="jQuery(\'#item_error_'.$item['id'].'_'.$i.'\').slideToggle();return false;">&raquo;</a><div id="item_error_'. $item['id'] .'_'. $i .'" style="display:none;">'. $result->LongMessage .'</div>';
+                    $tips_errors[] = '<b>'.wple_esc_data( $result->SeverityCode ).':</b> '.wp_kses_post( (string) $result->ShortMessage ).' ('.wple_esc_data( $result->ErrorCode ).') <a href="#" onclick="jQuery(\'#item_error_'.$item['id'].'_'.$i.'\').slideToggle();return false;">&raquo;</a><div id="item_error_'. $item['id'] .'_'. $i .'" style="display:none;">'. wp_kses_post( (string) $result->LongMessage ) .'</div>';
                 }
                 foreach ($history['warnings'] as $result) {
                     // hide redundant warnings like:
@@ -580,7 +580,7 @@ class ListingsTable extends WP_List_Table {
                     // 21917092 - Warning: Requested Quantity revision is redundant.
                     // 21916620 - Warning: Variations with quantity '0' will be removed
                     if ( in_array( $result->ErrorCode, array( 21917091, 21917092, 21916620 ) ) ) continue;
-                    $tips_warnings[] = '<b>'.$result->SeverityCode.':</b> '.$result->ShortMessage.' ('.$result->ErrorCode.')';
+                    $tips_warnings[] = '<b>'.wple_esc_data( $result->SeverityCode ).':</b> '.wp_kses_post( (string) $result->ShortMessage ).' ('.wple_esc_data( $result->ErrorCode ).')';
                 }
             }
             if ( ! empty( $tips_errors ) ) {
@@ -601,7 +601,7 @@ class ListingsTable extends WP_List_Table {
             // check PictureDetails.GalleryStatus
             $item_details = WPL_Model::decodeObject( $item['details'], false, true );
             if ( is_object( $item_details ) && isset( $item_details->PictureDetails ) && is_object( $item_details->PictureDetails ) && $item_details->PictureDetails->getGalleryStatus() == 'ImageProcessingError' ) {
-                $msg = '<b>eBay could not process your gallery image:</b><br>'.$item_details->PictureDetails->getGalleryErrorInfo();
+                $msg = '<b>eBay could not process your gallery image:</b><br>'.wple_esc_data( $item_details->PictureDetails->getGalleryErrorInfo() );
                 $listing_title .= '<small style="color:darkred">'.$msg.'</small><br>';
             }
 
@@ -654,17 +654,17 @@ class ListingsTable extends WP_List_Table {
         $previous_ids = isset($history['previous_ids']) && is_array($history['previous_ids']) ? $history['previous_ids'] : array();
 
         // if no previous ids, return
-        if ( empty( $previous_ids ) ) return $item['ebay_id'];
+        if ( empty( $previous_ids ) ) return wple_esc_data( $item['ebay_id'] );
 
         // build previous ids html
         $html = '';
-        $html .= '<a href="#" onClick="jQuery(\'#previds_'.$item['id'].'\').toggle();return false;" style="color:#555" title="Click to show previous eBay IDs">'.$item['ebay_id'].'</a><br>';
+        $html .= '<a href="#" onClick="jQuery(\'#previds_'.$item['id'].'\').toggle();return false;" style="color:#555" title="Click to show previous eBay IDs">'.wple_esc_data( $item['ebay_id'] ).'</a><br>';
         $html .= '<div id="previds_'.$item['id'].'" class="variations_list" style="display:none;margin-bottom:10px;">';
 
         foreach ($previous_ids as $key => $id) {
             $color = 'silver';
             if ( isset($_POST['s']) && $_POST['s'] == $id ) $color = '#555';
-            $html .= '<span style="color:'.$color.'">'.$id.'</span><br>';
+            $html .= '<span style="color:'.$color.'">'.wple_esc_data( $id ).'</span><br>';
         }
         $html .= '</div>';
 
@@ -677,7 +677,7 @@ class ListingsTable extends WP_List_Table {
         #if ( intval($item['ebay_id']) > 0)
         if ( trim($item['ViewItemURL']) != '')
         $actions = array(
-            'open' 		=> sprintf('<a href="%s" target="_blank">%s</a>',$item['ViewItemURL'],__( 'View on eBay', 'wp-lister-for-ebay' )),
+            'open' 		=> sprintf('<a href="%s" target="_blank">%s</a>',esc_url( $item['ViewItemURL'] ),__( 'View on eBay', 'wp-lister-for-ebay' )),
         );
 
         //Return the title contents
@@ -975,7 +975,7 @@ class ListingsTable extends WP_List_Table {
                 break;
             default:
                 $color = 'black';
-                $value = $item['status'];
+                $value = wple_esc_data( $item['status'] );
         }
 
         //Return the title contents
@@ -999,14 +999,14 @@ class ListingsTable extends WP_List_Table {
         $edit_url = add_query_arg( 'profile', $item['profile_id'], $edit_url );
         $edit_url = add_query_arg( 'return_to', 'listings', $edit_url );
 
-        if ( isset($_REQUEST['s']) )                $edit_url = add_query_arg( 's', wple_clean($_REQUEST['s']), $edit_url );
-        if ( isset($_REQUEST['listing_status']) )   $edit_url = add_query_arg( 'listing_status', wple_clean($_REQUEST['listing_status']), $edit_url );
+        if ( isset($_REQUEST['s']) )                $edit_url = add_query_arg( 's', rawurlencode( wple_clean($_REQUEST['s']) ), $edit_url );
+        if ( isset($_REQUEST['listing_status']) )   $edit_url = add_query_arg( 'listing_status', rawurlencode( wple_clean($_REQUEST['listing_status']) ), $edit_url );
 
         return sprintf(
             '<a href="%1$s" title="%2$s">%3$s</a>',
-            /*$1%s*/ $edit_url,
+            /*$1%s*/ esc_url( $edit_url ),
             /*$2%s*/ __( 'Edit', 'wp-lister-for-ebay' ),
-            /*$3%s*/ $profile_name
+            /*$3%s*/ wple_esc_data( $profile_name )
         );
     }
 
@@ -1017,7 +1017,7 @@ class ListingsTable extends WP_List_Table {
 
         if ( ! $template_name ) {
             $template_name = '<span style="color:red;">'. __( 'Template missing', 'wp-lister-for-ebay' ) .'!</span>';
-            if ( $template_id ) $template_name .= ' (' . $template_id . ')';
+            if ( $template_id ) $template_name .= ' (' . wple_esc_data( $template_id ) . ')';
             return $template_name;
         }
 
@@ -1025,19 +1025,19 @@ class ListingsTable extends WP_List_Table {
         $edit_url = add_query_arg( 'template', $item['template'], $edit_url );
         $edit_url = add_query_arg( 'return_to', 'listings', $edit_url );
 
-        if ( isset($_REQUEST['s']) )                $edit_url = add_query_arg( 's', wple_clean($_REQUEST['s']), $edit_url );
-        if ( isset($_REQUEST['listing_status']) )   $edit_url = add_query_arg( 'listing_status', wple_clean($_REQUEST['listing_status']), $edit_url );
+        if ( isset($_REQUEST['s']) )                $edit_url = add_query_arg( 's', rawurlencode( wple_clean($_REQUEST['s']) ), $edit_url );
+        if ( isset($_REQUEST['listing_status']) )   $edit_url = add_query_arg( 'listing_status', rawurlencode( wple_clean($_REQUEST['listing_status']) ), $edit_url );
 
         return sprintf(
             '<a href="%1$s" title="%2$s">%3$s</a>',
-            /*$1%s*/ $edit_url,
+            /*$1%s*/ esc_url( $edit_url ),
             /*$2%s*/ __( 'Edit', 'wp-lister-for-ebay' ),
-            /*$3%s*/ $template_name
+            /*$3%s*/ wple_esc_data( $template_name )
         );
     }
 
     function column_account($item) {
-        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? WPLE()->accounts[ $item['account_id'] ]->title : '<span style="color:darkred">Invalid Account ID: '.$item['account_id'].'</span>';
+        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? wple_esc_data( WPLE()->accounts[ $item['account_id'] ]->title ) : '<span style="color:darkred">Invalid Account ID: '.wple_esc_data( $item['account_id'] ).'</span>';
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
             /*$1%s*/ $account_title,
             /*$2%s*/ EbayController::getEbaySiteCode( $item['site_id'] )
@@ -1046,7 +1046,7 @@ class ListingsTable extends WP_List_Table {
 
     function column_sku($item){
         $sku = get_post_meta( $item['post_id'], '_sku', true );
-        $sku = !empty($sku) ? $sku : '&mdash;';
+        $sku = !empty($sku) ? wple_esc_data( $sku ) : '&mdash;';
         $ebay_id_column_content = '<br/><small title="eBay Item ID" style="color:silver;">' . self::column_ebay_id($item) . '</small>';
         return $sku . $ebay_id_column_content;
     }
@@ -1378,9 +1378,9 @@ class ListingsTable extends WP_List_Table {
             <select name="profile_id">
                 <option value=""><?php _e( 'All profiles', 'wp-lister-for-ebay' ) ?></option>
                 <?php foreach ($wpl_profiles as $profile) : ?>
-                    <option value="<?php echo $profile['profile_id'] ?>"
+                    <option value="<?php echo wple_esc_data( $profile['profile_id'] ) ?>"
                         <?php if ( $profile_id == $profile['profile_id'] ) echo 'selected'; ?>
-                        ><?php echo $profile['profile_name'] ?></option>
+                        ><?php echo wple_esc_data( $profile['profile_name'] ) ?></option>
                 <?php endforeach; ?>
             </select>
 
@@ -1389,9 +1389,9 @@ class ListingsTable extends WP_List_Table {
             <select name="account_id">
                 <option value=""><?php _e( 'All accounts', 'wp-lister-for-ebay' ) ?></option>
                 <?php foreach ( WPLE()->accounts as $account ) : ?>
-                    <option value="<?php echo $account->id ?>"
+                    <option value="<?php echo wple_esc_data( $account->id ) ?>"
                         <?php if ( $account_id == $account->id ) echo 'selected'; ?>
-                        ><?php echo $account->title ?></option>
+                        ><?php echo wple_esc_data( $account->title ) ?></option>
                 <?php endforeach; ?>
             </select>
 

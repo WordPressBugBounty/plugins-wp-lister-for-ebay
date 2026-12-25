@@ -61,7 +61,7 @@
 											<p><?php echo __( 'You need to select a default account.', 'wp-lister-for-ebay' ) ?></p>
 										<?php else : ?>
 											<p>
-												<?php echo sprintf( __( 'Your default account is <b>%s</b>.', 'wp-lister-for-ebay' ), WPLE_eBayAccount::getAccountTitle( $wpl_default_account ) ) ?>
+												<?php echo sprintf( __( 'Your default account is <b>%s</b>.', 'wp-lister-for-ebay' ), wple_esc_data( WPLE_eBayAccount::getAccountTitle( $wpl_default_account ) ) ) ?>
 											</p>
 											<p>
 												<?php echo __( 'The default account will always be used by WP-Lister unless specified otherwise.', 'wp-lister-for-ebay' ) ?>
@@ -96,8 +96,8 @@
 						        		$last_update = $site->last_refresh ? ( human_time_diff( strtotime( $site->last_refresh ) ) . ' ago' ) : '<span style="color:darkred; font-weight:bold;">never</span>'; 
 								    ?>
 
-									&bull; eBay <?php echo $site->title ?> <br>
-									&nbsp;&nbsp; <small>Last Refresh: <?php echo $last_update ?> </small> <br>
+									&bull; eBay <?php echo wple_esc_data( $site->title ) ?> <br>
+									&nbsp;&nbsp; <small>Last Refresh: <?php echo wp_kses( $last_update, array( "span" => array( "style" => true ) ) ) ?> </small> <br>
 								<?php endforeach; ?>
 								<?php
 									// echo "<pre>";print_r($wpl_ebay_sites);echo"</pre>";#die();
@@ -197,7 +197,7 @@
 
 
 
-	<?php if ( isset( $_REQUEST['debug'] ) ) { echo "<pre>";print_r($wpl_ebay_accounts);echo"</pre>"; } ?>
+	<?php if ( isset( $_REQUEST['debug'] ) ) { echo "<pre>";echo wple_esc_data( $wpl_ebay_accounts );echo"</pre>"; } ?>
 	<?php #echo "<pre>";print_r($wpl_ebay_markets);echo"</pre>"; ?>
 
 

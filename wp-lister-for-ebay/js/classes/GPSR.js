@@ -307,7 +307,7 @@ jQuery( document ).ready(function () {
             if ( data.length ) {
                 const   container = jQuery('#wple_document_filename');
 
-                container.html(data[0].filename);
+                container.text(data[0].filename);
                 jQuery('#wpl_gpsr_document').val( data[0].id );
             }
         });
@@ -457,14 +457,19 @@ function redrawPersonsDropdown( persons ) {
     });
 }
 
+// escape a value for output in HTML text
+function wple_gpsr_escape( value ) {
+    return jQuery('<div>').text( value === null || value === undefined ? '' : value ).html();
+}
+
 function redrawPersonsList( persons ) {
     jQuery('#persons_list').empty();
     jQuery.each( persons, function() {
         let html = '<div class="address">\n' +
             '            <div class="id">ID: '+ this.id +'</div>' +
-            '            <h4>'+ this.company +'</h4>\n' +
-            '            <p>'+ this.street1 +' '+ this.street2 +', '+ this.city +' '+ this.state +', '+ this.country +'</p>\n' +
-            '            <p>'+ this.phone +' / '+ this.email +'</p>\n' +
+            '            <h4>'+ wple_gpsr_escape( this.company ) +'</h4>\n' +
+            '            <p>'+ wple_gpsr_escape( this.street1 ) +' '+ wple_gpsr_escape( this.street2 ) +', '+ wple_gpsr_escape( this.city ) +' '+ wple_gpsr_escape( this.state ) +', '+ wple_gpsr_escape( this.country ) +'</p>\n' +
+            '            <p>'+ wple_gpsr_escape( this.phone ) +' / '+ wple_gpsr_escape( this.email ) +'</p>\n' +
             '            <p>\n' +
             '                <a class="edit-person" data-id="'+ this.id +'" href="#">Edit</a> |\n' +
             '                <a class="delete delete-person" data-id="'+ this.id +'" href="#">Delete</a>\n' +
@@ -519,9 +524,9 @@ function redrawManufacturersList( manufacturers ) {
     jQuery.each( manufacturers, function() {
         let html = '<div class="address">\n' +
             '            <div class="id">ID: '+ this.id +'</div>'+
-            '            <h4>'+ this.company +'</h4>\n' +
-            '            <p>'+ this.street1 +' '+ this.street2 +', '+ this.city +' '+ this.state +', '+ this.country +'</p>\n' +
-            '            <p>'+ this.phone +' / '+ this.email +'</p>\n' +
+            '            <h4>'+ wple_gpsr_escape( this.company ) +'</h4>\n' +
+            '            <p>'+ wple_gpsr_escape( this.street1 ) +' '+ wple_gpsr_escape( this.street2 ) +', '+ wple_gpsr_escape( this.city ) +' '+ wple_gpsr_escape( this.state ) +', '+ wple_gpsr_escape( this.country ) +'</p>\n' +
+            '            <p>'+ wple_gpsr_escape( this.phone ) +' / '+ wple_gpsr_escape( this.email ) +'</p>\n' +
             '            <p><a class="edit-manufacturer" data-id="'+ this.id +'" href="#">Edit</a> | <a class="delete delete-manufacturer" data-id="'+ this.id +'" href="#">Delete</a></p>' +
             '        </div>';
         jQuery('#manufacturers_list').append(html);

@@ -321,16 +321,16 @@ class EbayMessagesModel extends WPL_Model {
 		
 		foreach ($this->report as $item) {
 			$html .= '<tr>';
-			$html .= '<td>'.$item->received_date.'</td>';
-			$html .= '<td>'.$item->message_id.'</td>';
-			$html .= '<td>'.@$item->data['subject'].'</td>';
-			$html .= '<td>'.@$item->data['item_id'].'</td>';
-			$html .= '<td>'.@$item->data['item_title'].'</td>';
-			$html .= '<td>'.@$item->data['sender'].'</td>';
+			$html .= '<td>'.wple_esc_data( $item->received_date ).'</td>';
+			$html .= '<td>'.wple_esc_data( $item->message_id ).'</td>';
+			$html .= '<td>'.wple_esc_data( @$item->data['subject'] ).'</td>';
+			$html .= '<td>'.wple_esc_data( @$item->data['item_id'] ).'</td>';
+			$html .= '<td>'.wple_esc_data( @$item->data['item_title'] ).'</td>';
+			$html .= '<td>'.wple_esc_data( @$item->data['sender'] ).'</td>';
 			$html .= '</tr>';
 			if ( $item->error ) {
 				$html .= '<tr>';
-				$html .= '<td colspan="7" style="color:darkred;">ERROR: '.$item->error.'</td>';
+				$html .= '<td colspan="7" style="color:darkred;">ERROR: '.wple_esc_data( $item->error ).'</td>';
 				$html .= '</tr>';			
 			}
 		}

@@ -42,7 +42,7 @@ class TemplatesPage extends WPL_Page {
         if ( ! $result['status'] ) {
             foreach ( $result['conflicts'] as $fn => $templates ) {
             	$template_names = wp_list_pluck( $templates, 'id' );
-                wple_show_message( sprintf( __( '<b>Warning:</b> The function <em>%s</em> is being used by %d templates (%s).', 'wp-lister-for-ebay' ), $fn, count( $templates ), join(', ', $template_names ) ), 'warn' );
+                wple_show_message( sprintf( __( '<b>Warning:</b> The function <em>%s</em> is being used by %d templates (%s).', 'wp-lister-for-ebay' ), wple_esc_data( $fn ), count( $templates ), wple_esc_data( join(', ', $template_names ) ) ), 'warn' );
             }
         }
 
@@ -299,14 +299,49 @@ class TemplatesPage extends WPL_Page {
 	}
 
 
+	/**
+	 * May the current user write the PHP parts of a listing template (header.php, footer.php,
+	 * functions.php, gallery_slider.php, thumbnails*.php)?
+	 *
+	 * These files are executed: initTemplate() runs include_once on functions.php, and the others
+	 * are included when a listing is rendered. Writing them is therefore the same as editing a
+	 * plugin file, and it must not be open to everyone who may manage listings - by default that
+	 * includes the shop_manager role, and Settings > Permissions can hand manage_ebay_listings to
+	 * any role. Same rule as the template zip upload (manage_options); on multisite only network
+	 * admins, as for plugin and theme files.
+	 * Filter: wple_template_php_capability.
+	 *
+	 * @return bool
+	 */
+	public static function currentUserCanEditTemplatePhp() {
+		$capability = apply_filters( 'wple_template_php_capability', is_multisite() ? 'manage_network_plugins' : 'manage_options' );
+		return current_user_can( 'manage_ebay_listings' ) && current_user_can( $capability );
+	}
+
 	private function saveTemplate() {
 		if ( ! current_user_can('manage_ebay_listings') ) return;
 
-		// save safe_mode
+		$can_edit_php = self::currentUserCanEditTemplatePhp();
+
+		// save safe_mode - only for users who may edit the PHP parts, since switching it off is
+		// what makes them writable
 		$safe_mode = get_option( 'wplister_templates_safe_mode', 0 );
-		if ( isset( $_POST['wpl_templates_safe_mode'] ) ) {
+		if ( isset( $_POST['wpl_templates_safe_mode'] ) && $can_edit_php ) {
 			$safe_mode = intval( $_POST['wpl_templates_safe_mode'] );
 			update_option( 'wplister_templates_safe_mode', $safe_mode );
+		}
+
+		// PHP parts are written only outside safe mode AND by a user who may edit them. For everyone
+		// else the request is handled as in safe mode: HTML, CSS and settings are saved, the PHP
+		// fields of the request are ignored.
+		$write_php = ! $safe_mode && $can_edit_php;
+
+		// the edit page keeps the PHP fields out of the form for these users, so this only
+		// shows when a request carried them anyway
+		$php_fields_posted = isset( $_POST['wpl_e2e_tpl_header'] ) || isset( $_POST['wpl_e2e_tpl_footer'] ) || isset( $_POST['wpl_e2e_tpl_functions'] )
+			|| isset( $_POST['wpl_e2e_tpl_slider'] ) || isset( $_POST['wpl_e2e_tpl_thumbnails'] ) || isset( $_POST['wpl_e2e_tpl_thumbnails_nojs'] );
+		if ( ! $can_edit_php && $php_fields_posted ) {
+			$this->showMessage( __( 'The PHP files of this template (header, footer, functions, gallery and thumbnails) were not changed: only an administrator can edit them.', 'wp-lister-for-ebay' ), 2 );
 		}
 
 		$templatesModel = new TemplatesModel();
@@ -344,10 +379,10 @@ class TemplatesPage extends WPL_Page {
 
 			// handle errors
 			if ($result===false) {
-				$this->showMessage( "Could not create template folder: " . $tpl_dir, 1 );	
+				$this->showMessage( "Could not create template folder: " . wple_esc_data( $tpl_dir ), 1 );	
 				return false;
 			} else {
-				$this->showMessage( __( 'New template created in folder:', 'wp-lister-for-ebay' ) .' '. basename($tpl_dir) );
+				$this->showMessage( __( 'New template created in folder:', 'wp-lister-for-ebay' ) .' '. wple_esc_data( basename($tpl_dir) ) );
 			}
 
 			// init default template to handle setting
@@ -355,8 +390,9 @@ class TemplatesPage extends WPL_Page {
 			$templatesModel->folderpath = WPLE_PLUGIN_PATH . '/templates/default/';
 			$templatesModel->initTemplate();
 
-			// if safe_mode is enabled on a new template, we need to copy the PHP files to the new directory
-			if ( $safe_mode ) {
+			// if the PHP parts are not written from the request (safe mode, or a user who may not
+			// edit them), a new template gets the default PHP files copied to the new directory
+			if ( ! $write_php ) {
 				copy( $templatesModel->folderpath . 'header.php', $tpl_dir . '/header.php' );
 				copy( $templatesModel->folderpath . 'footer.php', $tpl_dir . '/footer.php' );
 				copy( $templatesModel->folderpath . 'functions.php', $tpl_dir . '/functions.php' );
@@ -421,7 +457,7 @@ class TemplatesPage extends WPL_Page {
 		$tpl_html	 				= wp_unslash( $_POST['wpl_e2e_tpl_html'] );
 		$tpl_css	 				= wp_unslash( $_POST['wpl_e2e_tpl_css'] );
 
-		if ( !$safe_mode ) {
+		if ( $write_php ) {
 			$tpl_header	 				= wp_unslash( $_POST['wpl_e2e_tpl_header'] );
 			$tpl_footer	 				= wp_unslash( $_POST['wpl_e2e_tpl_footer'] );
 			$tpl_functions	 			= wp_unslash( $_POST['wpl_e2e_tpl_functions'] );
@@ -470,7 +506,7 @@ class TemplatesPage extends WPL_Page {
 			$this->saveUsingFilePointer( $file_html, $tpl_html );
 		}
 
-		if ( !$safe_mode ) {
+		if ( $write_php ) {
 			if ( false === file_put_contents($file_functions , $tpl_functions) ) {
 				$this->saveUsingFilePointer( $file_functions, $tpl_functions );
 			}
@@ -504,12 +540,12 @@ class TemplatesPage extends WPL_Page {
 	    global $php_errormsg;
 		ini_set('track_errors', 1); 
 		if ( ! touch( $file_css ) ) {
-			$this->showMessage( $php_errormsg, true );				
+			$this->showMessage( wple_esc_data( $php_errormsg ), true );				
 		}
 
 		// proper error handling
 		if ($result===false) {
-			$this->showMessage( "WP-Lister failed to save your template because it could not write to the file <pre>$file_css</pre> Please check the file and folder permissions and make sure that PHP safe_mode is disabled.", true );	
+			$this->showMessage( "WP-Lister failed to save your template because it could not write to the file <pre>" . wple_esc_data( $file_css ) . "</pre> Please check the file and folder permissions and make sure that PHP safe_mode is disabled.", true );	
 		} else {
 			// hide double success message when adding new template
 			if ( !isset( $_REQUEST['wpl_add_new_template'] ) ) $this->showMessage( __( 'Template saved.', 'wp-lister-for-ebay' ) );
@@ -584,7 +620,7 @@ class TemplatesPage extends WPL_Page {
 
 		if ( is_wp_error($test) ) {
 			$msg  = __( 'There was a problem while extracting the archive:', 'wp-lister-for-ebay' ) . '<br><br>';
-			$msg .= 'WordPress said:     '. $test->get_error_message() . '<br><br>';
+			$msg .= 'WordPress said:     '. wple_esc_data( $test->get_error_message() ) . '<br><br>';
 			$this->showMessage( $msg, 1 ) ;
 			return;
 			// echo "<pre>";print_r($return);echo"</pre>";#die();
@@ -598,8 +634,8 @@ class TemplatesPage extends WPL_Page {
 			$return = unzip_file($saved_file_location, $target);
 			if ( is_wp_error($return) ) {
 				$msg  = __( 'There was a problem while extracting the archive:', 'wp-lister-for-ebay' ) . '<br><br>';
-				$msg .= 'WordPress said:     '. $return->get_error_message() . '<br><br>';
-				$msg .= 'archive location:   '. $saved_file_location . '<br>';
+				$msg .= 'WordPress said:     '. wple_esc_data( $return->get_error_message() ) . '<br><br>';
+				$msg .= 'archive location:   '. wple_esc_data( $saved_file_location ) . '<br>';
 				$msg .= 'destination folder: '. $target . '<br>';
 				$this->showMessage( $msg, 1 ) ;
 
@@ -622,7 +658,7 @@ class TemplatesPage extends WPL_Page {
 		$templatesModel = new TemplatesModel();
 		$templatesModel->deleteTemplate( wple_clean($_REQUEST['template']) );
 
-		$this->showMessage( "Template deleted: ".wple_clean($_REQUEST['template']) );
+		$this->showMessage( "Template deleted: ".wple_esc_data( wple_clean($_REQUEST['template']) ) );
 	}
 
 	/**
@@ -810,7 +846,7 @@ class TemplatesPage extends WPL_Page {
 
 		// handle errors
 		if ($result===false) {
-			echo( "Could not create template folder: " . $tpl_dir );	
+			echo( "Could not create template folder: " . wple_esc_data( $tpl_dir ) );	
 			exit;
 		}
 

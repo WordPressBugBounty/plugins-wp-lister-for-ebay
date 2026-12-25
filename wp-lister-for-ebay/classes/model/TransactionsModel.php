@@ -546,17 +546,17 @@ class TransactionsModel extends WPL_Model {
 		
 		foreach ($this->report as $item) {
 			$html .= '<tr>';
-			$html .= '<td>'.$item->LastTimeModified.'</td>';
-			$html .= '<td>'.$item->transaction_id.'</td>';
-			$html .= '<td>'.$item->status.'</td>';
-			$html .= '<td>'.$item->item_id.'</td>';
-			$html .= '<td>'.@$item->data['item_title'].'</td>';
-			$html .= '<td>'.@$item->data['buyer_userid'].'</td>';
-			$html .= '<td>'.$item->date_created.'</td>';
+			$html .= '<td>'.wple_esc_data( $item->LastTimeModified ).'</td>';
+			$html .= '<td>'.wple_esc_data( $item->transaction_id ).'</td>';
+			$html .= '<td>'.wple_esc_data( $item->status ).'</td>';
+			$html .= '<td>'.wple_esc_data( $item->item_id ).'</td>';
+			$html .= '<td>'.wple_esc_data( @$item->data['item_title'] ).'</td>';
+			$html .= '<td>'.wple_esc_data( @$item->data['buyer_userid'] ).'</td>';
+			$html .= '<td>'.wple_esc_data( $item->date_created ).'</td>';
 			$html .= '</tr>';
 			if ( $item->error ) {
 				$html .= '<tr>';
-				$html .= '<td colspan="7" style="color:darkred;">ERROR: '.$item->error.'</td>';
+				$html .= '<td colspan="7" style="color:darkred;">ERROR: '.wple_esc_data( $item->error ).'</td>';
 				$html .= '</tr>';			
 			}
 		}

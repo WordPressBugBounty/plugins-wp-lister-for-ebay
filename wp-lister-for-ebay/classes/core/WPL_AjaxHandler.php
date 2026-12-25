@@ -178,11 +178,11 @@ class WPL_AjaxHandler extends WPL_Core {
 			$response = new stdClass();
 			// $response->success     = $prepared_count ? true : false;
 			$response->success        = true;
-			$response->msg 			  = sprintf( __( 'Profile "%s" was applied to %s items.', 'wp-lister-for-ebay' ), $profile['profile_name'], count($product_ids) );
+			$response->msg 			  = sprintf( __( 'Profile "%s" was applied to %s items.', 'wp-lister-for-ebay' ), wple_esc_data( $profile['profile_name'] ), count($product_ids) );
 			$this->returnJSON( $response );
 			exit();
 		} else {
-			die('invalid select mode: '.$select_mode);
+			die('invalid select mode: '.wple_esc_data( $select_mode ));
 		}
 	
 		if ( $response->success ) {
@@ -205,16 +205,16 @@ class WPL_AjaxHandler extends WPL_Core {
 				$response->msg = sprintf( __( '%s products have been skipped.', 'wp-lister-for-ebay' ), $response->skipped_count );
 
 			if ( $response->errors )
-				$response->msg .= '<br>'.join('<br>',$response->errors);
+				$response->msg .= '<br>'.wp_kses_post( join('<br>',$response->errors) );
 			if ( $response->warnings )
-				$response->msg .= '<br>'.join('<br>',$response->warnings);
+				$response->msg .= '<br>'.wp_kses_post( join('<br>',$response->warnings) );
 
 
 			$this->returnJSON( $response );
 			exit();
 
 		} else {
-			if ( isset($lm->lastError) ) echo $lm->lastError."\n";
+			if ( isset($lm->lastError) ) echo wple_esc_data( $lm->lastError )."\n";
 			echo "Failed to prepare product!";
 			exit();
 		}
@@ -282,7 +282,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
 	        $logmsg  = "<br><br>";
 	        $logmsg .= "<b>There has been a fatal PHP error - the server said:</b><br>";
-	        $logmsg .= '<span style="color:darkred">'.$error['message']."</span><br>";
+	        $logmsg .= '<span style="color:darkred">'.wple_esc_data( $error['message'] )."</span><br>";
 	        $logmsg .= "In file: <code>".$error['file']."</code> (line ".$error['line'].")<br>";
 
 	        $logmsg .= "<br>";
@@ -926,7 +926,7 @@ class WPL_AjaxHandler extends WPL_Core {
                     if ( empty( $account->oauth_token ) ) {
                         $tasks[] = array(
                             'task'        => 'getUserToken',
-                            'displayName' => 'loading eBay account details for '.$account->title,
+                            'displayName' => 'loading eBay account details for '.wple_esc_data( $account->title ),
                             'account_id'  => $account->id,
                         );
                     }
@@ -934,33 +934,33 @@ class WPL_AjaxHandler extends WPL_Core {
 
                     $tasks[] = array(
                         'task'        => 'getUserDetails',
-                        'displayName' => 'getting details for '.$account->title,
+                        'displayName' => 'getting details for '.wple_esc_data( $account->title ),
                         'account_id'  => $account_id,
                     );
 
                     $tasks[] = array(
                         'task'        => 'getUserPreferences',
-                        'displayName' => 'getting preferences for '.$account->title,
+                        'displayName' => 'getting preferences for '.wple_esc_data( $account->title ),
                         'account_id'  => $account_id,
                     );
 
 					// add task - load store categories
 					$tasks[] = array( 
 						'task'        => 'loadStoreCategories', 
-						'displayName' => 'update custom store categories for '.$account->title,
+						'displayName' => 'update custom store categories for '.wple_esc_data( $account->title ),
 						'account_id'  => $account_id,
 					);
 
 					// download GPSR Metadata
 					$tasks[] = array(
 						'task'        => 'loadHazardousMaterialsLabels',
-						'displayName' => 'update Hazardous Materials Labels for '.$account->title,
+						'displayName' => 'update Hazardous Materials Labels for '.wple_esc_data( $account->title ),
 						'account_id'  => $account_id,
 					);
 
 					$tasks[] = array(
 						'task'        => 'loadProductSafetyLabels',
-						'displayName' => 'update Product Safety Labels for '.$account->title,
+						'displayName' => 'update Product Safety Labels for '.wple_esc_data( $account->title ),
 						'account_id'  => $account_id,
 					);
 
@@ -1250,7 +1250,7 @@ class WPL_AjaxHandler extends WPL_Core {
 	// Get the display name. If it is a product, link to the edit product page
     public function get_display_name( $item ) {
         $listing  = ListingsModel::getItem( $item['id'] );
-        $display  = $item['auction_title'];
+        $display  = wple_esc_data( $item['auction_title'] );
 
         if ( $listing ) {
             $product_id = !empty( $listing['parent_id'] ) ? $listing['parent_id'] : $listing['post_id'];
@@ -1304,6 +1304,12 @@ class WPL_AjaxHandler extends WPL_Core {
 		return $data;
 	}
 
+	// plain JSON answer - never as text/html, or stored text could run when the URL is opened directly
+	private function dieJSON( $data ) {
+		if ( ! headers_sent() ) header( 'Content-Type: application/json; charset=utf-8' );
+		die( json_encode( $data ) );
+	}
+
 	public function returnJSON( $data ) {
 		global $wpl_shutdown_handler_enabled;
 		$wpl_shutdown_handler_enabled = false;
@@ -1342,7 +1348,7 @@ class WPL_AjaxHandler extends WPL_Core {
 			foreach( $categories as $cat ) {
 				if ( $cat['leaf'] == '0' ) {
 					echo '<li class="directory collapsed"><a href="#" rel="' 
-						. ($path . $cat['cat_id']) . '/">'. ($cat['cat_name']) . '</a></li>';
+						. wple_esc_data( $path . $cat['cat_id'] ) . '/">'. wple_esc_data( $cat['cat_name'] ) . '</a></li>';
 				}
 			}
 			// All files
@@ -1350,7 +1356,7 @@ class WPL_AjaxHandler extends WPL_Core {
 				if ( $cat['leaf'] == '1' ) {
 					$ext = 'txt';
 					echo '<li class="file ext_txt"><a href="#" rel="' 
-						. ($path . $cat['cat_id']) . '">' . ($cat['cat_name']) . '</a></li>';
+						. wple_esc_data( $path . $cat['cat_id'] ) . '">' . wple_esc_data( $cat['cat_name'] ) . '</a></li>';
 				}
 			}
 			echo "</ul>";	
@@ -1382,12 +1388,12 @@ class WPL_AjaxHandler extends WPL_Core {
 
 				if ( $cat['leaf'] == '0' ) {
 					echo '<li class="directory collapsed"><a href="#" rel="' 
-						. ($path . $cat['cat_id']) . '/">'. ($cat['cat_name']) . '</a></li>';
+						. wple_esc_data( $path . $cat['cat_id'] ) . '/">'. wple_esc_data( $cat['cat_name'] ) . '</a></li>';
 				}
 
 				if ( $cat['leaf'] == '1' ) {
 					echo '<li class="file ext_txt"><a href="#" rel="' 
-						. ($path . $cat['cat_id']) . '">' . ($cat['cat_name']) . '</a></li>';
+						. wple_esc_data( $path . $cat['cat_id'] ) . '">' . wple_esc_data( $cat['cat_name'] ) . '</a></li>';
 				}
 
 			}
@@ -1402,13 +1408,13 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		global $wpdb;
 
 		$persons = $wpdb->get_results("SELECT * FROM {$wpdb->prefix}ebay_responsible_persons ORDER BY company ASC");
-		die(json_encode($persons));
+		$this->dieJSON( $persons );
 	}
 
 	public function ajax_wple_get_responsible_person() {
@@ -1416,14 +1422,14 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		global $wpdb;
 
 		$id = wc_clean( intval( $_POST['id'] ) );
 		$persons = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}ebay_responsible_persons WHERE id = %d", $id));
-		die(json_encode($persons));
+		$this->dieJSON( $persons );
 	}
 
 	public function ajax_wple_add_responsible_person() {
@@ -1431,7 +1437,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		$person     = new \WPLab\Ebay\Models\EbayResponsiblePerson();
@@ -1466,7 +1472,7 @@ class WPL_AjaxHandler extends WPL_Core {
 			$response = ['success' => true, 'id' => $id, 'data' => $data ];
 		}
 
-		die(json_encode($response));
+		$this->dieJSON( $response );
 	}
 
 	public function ajax_wple_update_responsible_person() {
@@ -1474,7 +1480,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		$person     = new \WPLab\Ebay\Models\EbayResponsiblePerson();
@@ -1494,7 +1500,7 @@ class WPL_AjaxHandler extends WPL_Core {
 		if ( empty( $data['id'] ) ) {
 			http_response_code(400);
 			$response = ['success' => false, 'error' => 'Cannot update manufacture. Invalid parameters.'];
-			die(json_encode($response));
+			$this->dieJSON( $response );
 		}
 
 		$person
@@ -1517,7 +1523,7 @@ class WPL_AjaxHandler extends WPL_Core {
 			$response = ['success' => true, 'id' => $id, 'data' => $data ];
 		}
 
-		die(json_encode($response));
+		$this->dieJSON( $response );
 	}
 
 	public function ajax_wple_delete_responsible_person() {
@@ -1525,7 +1531,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		$id         = intval( $_POST['id'] );
@@ -1537,7 +1543,7 @@ class WPL_AjaxHandler extends WPL_Core {
 			$response = ['success' => false];
 		}
 
-		die(json_encode($response));
+		$this->dieJSON( $response );
 	}
 
 	public function ajax_wple_get_manufacturers() {
@@ -1545,13 +1551,13 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		global $wpdb;
 
 		$rows = $wpdb->get_results("SELECT * FROM {$wpdb->prefix}ebay_manufacturers ORDER BY company ASC");
-		die(json_encode($rows));
+		$this->dieJSON( $rows );
 	}
 
 	public function ajax_wple_get_manufacturer() {
@@ -1559,14 +1565,14 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		global $wpdb;
 
 		$id = wc_clean( intval( $_POST['id'] ) );
 		$row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}ebay_manufacturers WHERE id = %d", $id));
-		die(json_encode($row));
+		$this->dieJSON( $row );
 	}
 
 	public function ajax_wple_add_manufacturer() {
@@ -1574,7 +1580,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		$manufacturer = new \WPLab\Ebay\Models\EbayManufacturer();
@@ -1609,7 +1615,7 @@ class WPL_AjaxHandler extends WPL_Core {
 			$response = ['success' => true, 'id' => $id, 'data' => $data ];
 		}
 
-		die(json_encode($response));
+		$this->dieJSON( $response );
 	}
 
 	public function ajax_wple_update_manufacturer() {
@@ -1617,7 +1623,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		$manufacturer = new \WPLab\Ebay\Models\EbayManufacturer();
@@ -1638,7 +1644,7 @@ class WPL_AjaxHandler extends WPL_Core {
 		if ( empty( $data['id'] ) ) {
 			http_response_code(400);
 			$response = ['success' => false, 'error' => 'Cannot update manufacture. Invalid parameters.'];
-			die(json_encode($response));
+			$this->dieJSON( $response );
 		}
 
 		$manufacturer
@@ -1661,7 +1667,7 @@ class WPL_AjaxHandler extends WPL_Core {
 			$response = ['success' => true, 'id' => $id, 'data' => $data ];
 		}
 
-		die(json_encode($response));
+		$this->dieJSON( $response );
 	}
 
 	public function ajax_wple_delete_manufacturer() {
@@ -1669,7 +1675,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		$id         = intval( $_POST['id'] );
@@ -1681,7 +1687,7 @@ class WPL_AjaxHandler extends WPL_Core {
 			$response = ['success' => false];
 		}
 
-		die(json_encode($response));
+		$this->dieJSON( $response );
 	}
 
 	public function ajax_wple_add_document() {
@@ -1689,7 +1695,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( ! current_user_can('prepare_ebay_listings') ) {
 			http_response_code(400);
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		$file = intval( $_POST['file'] );
@@ -1699,7 +1705,7 @@ class WPL_AjaxHandler extends WPL_Core {
 		$path = get_attached_file($file);
 
 		if ( ! $path ) {
-			die( json_encode( [ 'success' => false ] ) );
+			$this->dieJSON( [ 'success' => false ] );
 		}
 
 		$api = new EbayMediaApi( $account_id );
@@ -1729,7 +1735,7 @@ class WPL_AjaxHandler extends WPL_Core {
 			$response = ['success' => false];
 		}
 
-		die(json_encode($response));
+		$this->dieJSON( $response );
 	}
 
 	// show matching products
@@ -1805,7 +1811,7 @@ class WPL_AjaxHandler extends WPL_Core {
 				if ( is_string( $products ) ) {
 					$error_message = $products;
 				} else {
-					$error_message = sprintf( __( 'There were no products found for query %s.', 'wp-lister-for-ebay' ), $query );
+					$error_message = sprintf( __( 'There were no products found for query %s.', 'wp-lister-for-ebay' ), wple_esc_data( $query ) );
 				}
 			}
 
@@ -1838,17 +1844,23 @@ class WPL_AjaxHandler extends WPL_Core {
     public function ajax_dismiss_notice() {
         check_admin_referer( 'wple_ajax_nonce' );
 
-        $listing_id = wple_clean($_REQUEST['id']);
-        if ( ! $listing_id ) return;
+        // the nonce alone is not a permission: it is printed on every product edit page, also
+        // for users who have no WP-Lister capability at all
+        if ( ! current_user_can( 'prepare_ebay_listings' ) && ! current_user_can( 'manage_ebay_listings' ) ) wp_die( '', '', array( 'response' => 403 ) );
 
-        if ( is_string( $listing_id ) ) {
-            update_option( "wple_dismissed_$listing_id", true );
-            wp_die();
-        }
+        $listing_id = isset( $_REQUEST['id'] ) ? wple_clean( $_REQUEST['id'] ) : '';
+
+        // only the ids WPL_AdminMessages hands out ('wple_notice_' . md5) - this value becomes
+        // part of an option name
+        if ( ! is_string( $listing_id ) || ! preg_match( '/^wple_notice_[a-f0-9]{32}$/', $listing_id ) ) wp_die();
+
+        update_option( "wple_dismissed_$listing_id", true );
+        wp_die();
     }
 
     public function ajax_hide_gnutls_error() {
         check_admin_referer( 'wple_ajax_nonce' );
+        if ( ! current_user_can( 'manage_ebay_options' ) ) wp_die( '', '', array( 'response' => 403 ) );
 
         add_option( 'wple_skip_gnu_tls_compatibility_error', true );
         wp_redirect( admin_url( 'admin.php?page=wplister-settings' ) );
@@ -1900,6 +1912,17 @@ class WPL_AjaxHandler extends WPL_Core {
 			exit();
 		}
 
+		// This endpoint is public (wp_ajax_nopriv) and the view prints title and URLs into HTML.
+		// Escape them here, not only in the bundled view: a listing template can bring its own
+		// gallery.php, and every template created before this change holds a copy of the old
+		// view that echoes these values as they are. esc_html()/esc_attr() do not double encode,
+		// so a view that escapes again prints the same.
+		foreach ( (array) $items as $key => $item ) {
+			$items[ $key ]['auction_title'] = esc_html( $item['auction_title'] );
+			$items[ $key ]['ViewItemURL']   = esc_url( $item['ViewItemURL'] );
+			$items[ $key ]['GalleryURL']    = esc_url( $item['GalleryURL'] );
+		}
+
 		// get from_item and template path
 		$view = WPLE_PLUGIN_PATH.'/views/template/gallery.php';
 		$from_item = $id ? ListingsModel::getItem( $id ) : false;
@@ -1919,7 +1942,7 @@ class WPL_AjaxHandler extends WPL_Core {
 			}
 			include( $view );
 		} else {
-			echo "file not found: ".$view;
+			echo "file not found: ".wple_esc_data( $view );
 		}
 		exit();
 	} // ajax_wpl_gallery()
@@ -1998,7 +2021,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
 		if ( WPLE_IS_LITE_VERSION ) {
 			echo '<pre>';
-			echo file_get_contents( WPLE()->logger->file );
+			echo wple_esc_data( file_get_contents( WPLE()->logger->file ) );
 			die();
 		}
 
@@ -2016,7 +2039,7 @@ class WPL_AjaxHandler extends WPL_Core {
 
         if ( !file_exists( $path ) ) die( 'Invalid file' );
 
-        die( nl2br( file_get_contents( $path ) ) );
+        die( nl2br( wple_esc_data( file_get_contents( $path ) ) ) );
     }
 
     public function ajax_wple_download_log_file() {

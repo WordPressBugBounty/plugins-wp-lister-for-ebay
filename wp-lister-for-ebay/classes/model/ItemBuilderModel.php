@@ -1808,7 +1808,7 @@ class ItemBuilderModel extends WPL_Model {
 					// let the user know which image failed to upload if there was an error
 					// persistent: buildItem() runs in the AJAX task, where a flash message is
 					// invisible - same measurement as in ListingsModel::uploadPictureToEPS()
-					wple_show_message( $result->get_error_message(), 'error', array( 'persistent' => true ) );
+					wple_show_message( wp_kses_post( $result->get_error_message() ), 'error', array( 'persistent' => true ) );
 				} else {
 					// assign URL to $product_image_url_eps
 					$product_image_url_eps = $result->SiteHostedPictureDetails->FullURL;
@@ -1837,7 +1837,7 @@ class ItemBuilderModel extends WPL_Model {
 				if ( is_wp_error( $result ) ) {
 					// let the user know which image failed to upload if there was an error
 					// persistent: see the energy efficiency label branch above - AJAX task path
-					wple_show_message( $result->get_error_message(), 'error', array( 'persistent' => true ) );
+					wple_show_message( wp_kses_post( $result->get_error_message() ), 'error', array( 'persistent' => true ) );
 				} else {
 					// assign URL to $product_image_url_eps
 					$product_sheet_image_eps = $result->SiteHostedPictureDetails->FullURL;
@@ -3168,7 +3168,7 @@ class ItemBuilderModel extends WPL_Model {
 					if ( self::mb_strlen( $spec->Value ) > 65 ) {
 						$longMessage = __( 'eBay does not allow attribute values longer than 65 characters.', 'wp-lister-for-ebay' );
 						$longMessage .= '<br>';
-						$longMessage .= __( 'You need to shorten this value:', 'wp-lister-for-ebay' ) . ' <code>'.$spec->Value.'</code>';
+						$longMessage .= __( 'You need to shorten this value:', 'wp-lister-for-ebay' ) . ' <code>'.wple_esc_data( $spec->Value ).'</code>';
 						$success = false;
 					}
 				}
@@ -3301,7 +3301,7 @@ class ItemBuilderModel extends WPL_Model {
 
 			$item->ItemSpecifics->addNameValueList( $NameValueList );
 
-			wple_show_message( '<b>Note:</b> Missing item specifics <b>'.$req_spec->Name.'</b> was set to "'.$DoesNotApplyText.'" in order to prevent listing errors.', 'warn' );
+			wple_show_message( '<b>Note:</b> Missing item specifics <b>'.wple_esc_data( $req_spec->Name ).'</b> was set to "'.wple_esc_data( $DoesNotApplyText ).'" in order to prevent listing errors.', 'warn' );
 		}
 
 		// check if any item specific have more values than allowed
@@ -3321,7 +3321,7 @@ class ItemBuilderModel extends WPL_Model {
 				$item->ItemSpecifics->NameValueList[ $i ]->Value = is_array( $values_array ) ? reset( $values_array ) : $values_array;
 			}
 
-			wple_show_message( '<b>Note:</b> The item specifics <b>'.$req_spec->Name.'</b> has '.$number_of_values.' values, but eBay allows only '.$req_spec->MaxValues.' value(s).<br>In order to prevent listing errors, additional values will be omitted.', 'warn' );
+			wple_show_message( '<b>Note:</b> The item specifics <b>'.wple_esc_data( $req_spec->Name ).'</b> has '.$number_of_values.' values, but eBay allows only '.$req_spec->MaxValues.' value(s).<br>In order to prevent listing errors, additional values will be omitted.', 'warn' );
 		}
 
 		// eBay's size-standardisation enforcement (Apparel/Footwear; FR/IT/ES since 2026-08-31,
@@ -3386,7 +3386,7 @@ class ItemBuilderModel extends WPL_Model {
 		if ( ! empty( $bad_size_aspects ) ) {
 			$bad_pairs = array();
 			foreach ( $bad_size_aspects as $aspect_name => $bad_value ) {
-				$bad_pairs[] = '<b>' . $aspect_name . '</b> = "' . $bad_value . '"';
+				$bad_pairs[] = '<b>' . wple_esc_data( $aspect_name ) . '</b> = "' . wple_esc_data( $bad_value ) . '"';
 			}
 
 			$longMessage  = __( 'eBay will reject this listing because of a placeholder size value.', 'wp-lister-for-ebay' );
@@ -3406,7 +3406,7 @@ class ItemBuilderModel extends WPL_Model {
 				if ( self::mb_strlen( $value ) > 65 ) {
 					$longMessage = __( 'eBay does not allow attribute values longer than 65 characters.', 'wp-lister-for-ebay' );
 					$longMessage .= '<br>';
-					$longMessage .= __( 'You need to shorten this value:', 'wp-lister-for-ebay' ) . ' <code>'.$value.'</code>';
+					$longMessage .= __( 'You need to shorten this value:', 'wp-lister-for-ebay' ) . ' <code>'.wple_esc_data( $value ).'</code>';
 					$success = false;
 				}
 			}

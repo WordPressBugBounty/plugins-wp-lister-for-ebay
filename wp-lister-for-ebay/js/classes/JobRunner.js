@@ -261,7 +261,7 @@ WpLister.JobRunner = function () {
             } else {
 
                 // quit on other errors
-                jQuery('#wple_jobs_log').append( "A problem occurred while processing this task. The server responded with code " + e.status + ": " + e.responseText + "<br>" );
+                jQuery('#wple_jobs_log').append( "A problem occurred while processing this task. The server responded with code " + e.status + ": " + self.escapeHtml( e.responseText ) + "<br>" );
                 jQuery('#wple_jobs_window .btn_close').show();
                 jQuery('#wple_jobs_window .btn_cancel').hide();
                 // alert( "There was a problem running the task '"+task.displayName+"'.\n\nThe server responded:\n" + e.responseText + '\n\nPlease contact support@wplab.com.' );
@@ -494,7 +494,7 @@ WpLister.JobRunner = function () {
             } else {
     
                 // quit on other errors (deprecated as wplister_ajax_error_handling is not regarded here)
-                jQuery('#wple_jobs_log').append( "A problem occurred while processing this task. The server responded with code " + e.status + ": " + e.responseText + "<br>" );
+                jQuery('#wple_jobs_log').append( "A problem occurred while processing this task. The server responded with code " + e.status + ": " + self.escapeHtml( e.responseText ) + "<br>" );
                 jQuery('#wple_jobs_window .btn_close').show();
                 jQuery('#wple_jobs_window .btn_cancel').hide();
                 // alert( "There was a problem running the task '"+task.displayName+"'.\n\nThe server responded:\n" + e.responseText + '\n\nPlease contact support@wplab.com.' ); 
@@ -592,7 +592,7 @@ WpLister.JobRunner = function () {
             }
         )
         .fail( function(e,xhr,error) {
-            jQuery('#wple_jobs_log').append( "problem completing job - server responded: " + e.responseText + "<br>" );
+            jQuery('#wple_jobs_log').append( "problem completing job - server responded: " + self.escapeHtml( e.responseText ) + "<br>" );
             jQuery('#wple_jobs_window .btn_close').show();
             jQuery('#wple_jobs_window .btn_cancel').hide();
             alert( "There was a problem completing this job.\n\nThe server responded:\n" + e.responseText + '\n\nPlease report this to support.' ); 

@@ -24,10 +24,10 @@ if ( ! class_exists( 'WPL_StocksLogger' ) ) :
             $table = $wpdb->prefix.'ebay_stocks_log';
 
             $wpdb->query("DELETE FROM $table");
-            if ( $wpdb->last_error ) echo 'Error in clearLog(): '.$wpdb->last_error;
+            if ( $wpdb->last_error ) echo 'Error in clearLog(): '.wple_esc_data( $wpdb->last_error );
 
             $wpdb->query("OPTIMIZE TABLE $table");
-            if ( $wpdb->last_error ) echo 'Error in clearLog(): '.$wpdb->last_error;
+            if ( $wpdb->last_error ) echo 'Error in clearLog(): '.wple_esc_data( $wpdb->last_error );
         }
 
         public static function optimizeLog() {
@@ -46,10 +46,10 @@ if ( ! class_exists( 'WPL_StocksLogger' ) ) :
                 $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE timestamp < DATE_SUB(NOW(), INTERVAL %d DAY )', $table, $days_to_keep ) );
                 // $this->showMessage( 'Log entries removed: ' . $delete_count );
             }
-            if ( $wpdb->last_error ) echo 'Error in optimizeLog(): '.$wpdb->last_error;
+            if ( $wpdb->last_error ) echo 'Error in optimizeLog(): '.wple_esc_data( $wpdb->last_error );
 
             $wpdb->query("OPTIMIZE TABLE $table");
-            if ( $wpdb->last_error ) echo 'Error in optimizeLog(): '.$wpdb->last_error;
+            if ( $wpdb->last_error ) echo 'Error in optimizeLog(): '.wple_esc_data( $wpdb->last_error );
 
             return $delete_count;
         }

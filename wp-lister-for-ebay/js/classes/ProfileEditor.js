@@ -284,7 +284,7 @@ function buildItemConditions() {
         // console.log('condition_id ',condition_id);
         // console.log('condition_name ',conditions[condition_id]);
         condition_name = conditions[condition_id];
-        jQuery('#wpl-text-condition_id').append( jQuery('<option/>').val( condition_id ).html( condition_name ) );
+        jQuery('#wpl-text-condition_id').append( jQuery('<option/>').val( condition_id ).text( condition_name ) );
     }
 
     // restore current selection

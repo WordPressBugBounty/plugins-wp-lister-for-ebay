@@ -277,12 +277,12 @@ class WPL_BackgroundInventoryCheck extends WPL_InventoryCheck {
 
             // get column data
             $qty          = $item['qty'];
-            $sku          = get_post_meta( $item['post_id'], '_sku', true );
+            $sku          = wple_esc_data( get_post_meta( $item['post_id'], '_sku', true ) );
             $stock        = $item['stock'];
-            $title        = $item['auction_title'];
+            $title        = wple_esc_data( $item['auction_title'] );
             $post_id      = $item['post_id'];
-            $ebay_id      = $item['ebay_id'];
-            $status       = $item['status'];
+            $ebay_id      = wple_esc_data( $item['ebay_id'] );
+            $status       = wple_esc_data( $item['status'] );
             $exists       = $item['exists'];
             $locked       = $item['locked'] ? 'locked' : '';
             $price        = wc_price( $item['price'] );
@@ -299,7 +299,7 @@ class WPL_BackgroundInventoryCheck extends WPL_InventoryCheck {
 
             // build links
             $ebay_url = $item['ViewItemURL'] ? $item['ViewItemURL'] : $ebay_url = 'http://www.ebay.com/itm/'.$ebay_id;
-            $ebay_link = '<a href="'.$ebay_url.'" target="_blank">'.$ebay_id.'</a>';
+            $ebay_link = '<a href="'.esc_url( $ebay_url ).'" target="_blank">'.$ebay_id.'</a>';
             $edit_link = '<a href="'. admin_url( 'post.php?action=edit&post='.$post_id ) .'" target="_blank">'.$title.'</a>';
 
             // mark non existent products
@@ -315,7 +315,7 @@ class WPL_BackgroundInventoryCheck extends WPL_InventoryCheck {
                 $price .= ' - '.wc_price( $item['price_max'] );
 
             if ( $item['profile_start_price'] )
-                $price .= ' ('. $item['profile_start_price'] .')';
+                $price .= ' ('. wple_esc_data( $item['profile_start_price'] ) .')';
 
             // build table row
             $msg .= "<tr>";

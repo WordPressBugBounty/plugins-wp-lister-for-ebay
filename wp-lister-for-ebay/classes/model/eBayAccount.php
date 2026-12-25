@@ -233,7 +233,7 @@ class WPLE_eBayAccount extends WPL_Core {
 
 			if ( ! $wpdb->insert_id ) {
 			    WPLE()->logger->error( 'Error adding account. '. $wpdb->last_error );
-				wple_show_message( 'There was a problem adding your account. MySQL said: '.$wpdb->last_error, 'error' );
+				wple_show_message( 'There was a problem adding your account. MySQL said: '.wple_esc_data( $wpdb->last_error ), 'error' );
 			}
 
 			$this->id = $wpdb->insert_id;
@@ -261,7 +261,7 @@ class WPLE_eBayAccount extends WPL_Core {
 
 		if ( sizeof( $data ) > 0 ) {
 			$result = $wpdb->update( $table, $data, array( 'id' => $this->id ) );
-			echo $wpdb->last_error;
+			echo wple_esc_data( $wpdb->last_error );
 			// echo "<pre>";print_r($wpdb->last_query);echo"</pre>";#die();
 			// return $wpdb->insert_id;		
 		}
@@ -360,7 +360,7 @@ class WPLE_eBayAccount extends WPL_Core {
         // automatically set to the default account if there's only 1 account
         self::setDefaultAccount();
 
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 	}
 
 	function getPageItems( $current_page, $per_page ) {

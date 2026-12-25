@@ -76,7 +76,7 @@ class EbayMessagesTable extends WP_List_Table {
             case 'item_title':
             case 'flag_read':
             case 'status':
-                return $item[$column_name];
+                return wple_esc_data( $item[$column_name] );
             case 'received_date':
             case 'expiration_date':
             	// use date format from wp
@@ -84,7 +84,7 @@ class EbayMessagesTable extends WP_List_Table {
                 $time = mysql2date( 'H:i', $item[$column_name] );
                 return sprintf('%1$s <br><span style="color:silver">%2$s</span>', $date, $time );
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
     
@@ -116,20 +116,20 @@ class EbayMessagesTable extends WP_List_Table {
         //Build row actions
         $actions = array(
             'view_ebay_message_details' => sprintf('<a href="?page=%s&action=%s&ebay_message=%s&width=600&height=470" class="thickbox">%s</a>',$page,'view_ebay_message_details',$item['id'],__( 'Details', 'wp-lister-for-ebay' )),
-            'reply_on_ebay' => sprintf('<a href="%s" target="_blank">%s</a>',$item['response_url'],__( 'Reply on eBay', 'wp-lister-for-ebay' )),
+            'reply_on_ebay' => sprintf('<a href="%s" target="_blank">%s</a>',esc_url( $item['response_url'] ),__( 'Reply on eBay', 'wp-lister-for-ebay' )),
         );
 
         if ( ! $item['response_url'] ) unset( $actions['reply_on_ebay'] );
         
         // item title
-        $title = $item['subject'];
+        $title = wple_esc_data( $item['subject'] );
         if ( ! $item['flag_read'] ) {
-            $title = '<b>'.$item['subject'].'</b>';
+            $title = '<b>'.wple_esc_data( $item['subject'] ).'</b>';
         }
 
         // append sender
         if ( $item['sender'] ) {
-            $title .= ' <i style="color:silver">'.$item['sender'].'</i>';
+            $title .= ' <i style="color:silver">'.wple_esc_data( $item['sender'] ).'</i>';
         }
 
         //Return the title contents
@@ -142,8 +142,8 @@ class EbayMessagesTable extends WP_List_Table {
     function column_item_title($item){
         //Return buyer name and ID
         return sprintf('%1$s <br><a href="admin.php?page=wplister&s=%2$s" target="_blank" title="View item">%2$s</span>',
-            /*$1%s*/ $item['item_title'] ? $item['item_title'] : '&mdash;',
-            /*$2%s*/ $item['item_id']    ? $item['item_id']    : ''
+            /*$1%s*/ $item['item_title'] ? wple_esc_data( $item['item_title'] ) : '&mdash;',
+            /*$2%s*/ $item['item_id']    ? wple_esc_data( $item['item_id'] ) : ''
         );
     }
 
@@ -170,19 +170,19 @@ class EbayMessagesTable extends WP_List_Table {
 				break;
             default:
                 $color = 'black';
-                $value = $item['CompleteStatus'];
+                $value = wple_esc_data( $item['CompleteStatus'] );
         }
 
         //Return the title contents
         return sprintf('<span style="color:%1$s">%2$s</span><br><span style="color:silver">%3$s</span>',
             /*$1%s*/ $color,
             /*$2%s*/ $value,
-            /*$2%s*/ $item['CheckoutStatus']
+            /*$2%s*/ wple_esc_data( $item['CheckoutStatus'] )
         );
 	}
 
     function column_account($item) {
-        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? WPLE()->accounts[ $item['account_id'] ]->title : 'NONE';
+        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? wple_esc_data( WPLE()->accounts[ $item['account_id'] ]->title ) : 'NONE';
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
             /*$1%s*/ $account_title,
             /*$2%s*/ EbayController::getEbaySiteCode( $item['site_id'] )
@@ -364,9 +364,9 @@ class EbayMessagesTable extends WP_List_Table {
             <select name="account_id">
                 <option value=""><?php _e( 'All accounts', 'wp-lister-for-ebay' ) ?></option>
                 <?php foreach ( WPLE()->accounts as $account ) : ?>
-                    <option value="<?php echo $account->id ?>"
+                    <option value="<?php echo wple_esc_data( $account->id ) ?>"
                         <?php if ( $account_id == $account->id ) echo 'selected'; ?>
-                        ><?php echo $account->title ?></option>
+                        ><?php echo wple_esc_data( $account->title ) ?></option>
                 <?php endforeach; ?>
             </select>            
 

@@ -519,7 +519,7 @@ class WPLE_ListingQueryHelper {
 			WHERE id IN ( $id_list )
 			ORDER BY id DESC
 		", ARRAY_A);
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 
 		return $items;
 	}
@@ -875,7 +875,7 @@ class WPLE_ListingQueryHelper {
 		$table = $wpdb->prefix . self::TABLENAME;
 
 		$wpdb->query("DELETE FROM $table WHERE status = 'archived' AND ( ebay_id = '' OR ebay_id IS NULL ) ");
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 
 		return $wpdb->rows_affected;
 	} // cleanArchive()
@@ -888,7 +888,7 @@ class WPLE_ListingQueryHelper {
 		$locked = $locked ? 1 : 0;
 
 		$result = $wpdb->query( $wpdb->prepare("UPDATE {$table} SET locked = %d WHERE status <> 'archived' ", $locked ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		return $result;
 	}
 

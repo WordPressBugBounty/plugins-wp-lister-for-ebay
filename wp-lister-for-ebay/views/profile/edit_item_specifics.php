@@ -179,10 +179,10 @@
 					?>
 					<script type="text/javascript">
 
-						var CategorySpecificsData    = <?php echo json_encode( $specifics ) ?>;
-						var AvailableAttributes      = <?php echo json_encode( $wpl_available_attributes ) ?>;
-						var CustomAttributes         = <?php echo json_encode( $wpl_custom_attributes ) ?>;
-						var CurrentItemSpecifics     = <?php echo json_encode( $item_specifics ) ?>;
+						var CategorySpecificsData    = <?php echo json_encode( $specifics, JSON_HEX_TAG ) ?>;
+						var AvailableAttributes      = <?php echo json_encode( $wpl_available_attributes, JSON_HEX_TAG ) ?>;
+						var CustomAttributes         = <?php echo json_encode( $wpl_custom_attributes, JSON_HEX_TAG ) ?>;
+						var CurrentItemSpecifics     = <?php echo json_encode( $item_specifics, JSON_HEX_TAG ) ?>;
 						var enhanced_ui              = <?php echo ( $enhanced_ui == 0 ) ? 'false' : 'true'; ?>;
 						var default_ebay_category_id = <?php echo $primary_ebay_category ?? 0 ?>;
 						var is_profile_page          = <?php echo ( isset($_GET['profile']) || ( isset($_GET['action']) && $_GET['action'] == 'add_new_profile' ) ) ? 1 : 0; ?>;
@@ -190,7 +190,7 @@
 						//var wpl_site_id    = '<?php echo $wpl_site_id ?>';
 						//var wpl_account_id = '<?php echo $wpl_account_id ?>';
 
-						var placeholders_from_profile = <?php echo json_encode( $profile['details']['item_specifics'] ); ?>;
+						var placeholders_from_profile = <?php echo json_encode( $profile['details']['item_specifics'], JSON_HEX_TAG ); ?>;
 
 						// handle new primary category
 						// update item specifics
@@ -495,7 +495,7 @@
 								var text = jQuery( this ).text();
 								if ( this.value && ( !request.term || matcher.test(text) ) )
 									return {
-										label: text.replace(
+										label: jQuery( "<div>" ).text( text ).html().replace(
 											new RegExp(
 												"(?![^&;]+;)(?!<[^<>]*)(" +
 												jQuery.ui.autocomplete.escapeRegex(request.term) +

@@ -82,7 +82,7 @@ class WPL_Setup extends WPL_Core {
 
 			// new button - use site_id of default (first) account
 			$account = WPLE()->accounts[ get_option('wplister_default_account_id') ];
-	        $button = '<a href="#" data-site_id="'.$account->site_id.'" data-account_id="'.$account->id.'" class="btn_update_ebay_data_for_site button-primary">'.__( 'Refresh eBay details', 'wp-lister-for-ebay' ).'</a>';
+	        $button = '<a href="#" data-site_id="'.intval( $account->site_id ).'" data-account_id="'.intval( $account->id ).'" class="btn_update_ebay_data_for_site button-primary">'.__( 'Refresh eBay details', 'wp-lister-for-ebay' ).'</a>';
 
 			$msg   = "<p><b>$title</b></p><p>$msg1</p><p>$msg2</p>";
 			$msg  .= $button;
@@ -717,7 +717,7 @@ class WPL_Setup extends WPL_Core {
 			$wpdb->query("UPDATE ".$wpdb->prefix."ebay_auctions SET relist_date    = NULL WHERE relist_date    = '0000-00-00 00:00:00' ");
 			$wpdb->query("UPDATE ".$wpdb->prefix."ebay_auctions SET date_finished  = NULL WHERE date_finished  = '0000-00-00 00:00:00' ");
 			wple_show_message( 'Repaired DB rows: ' . $rows_null_count );
-			echo $wpdb->last_error;
+			echo wple_esc_data( $wpdb->last_error );
 		}
 
 	}
@@ -735,25 +735,25 @@ class WPL_Setup extends WPL_Core {
 		$account_id = intval( $account_id );
 
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET account_id = %d, site_id = %d', $wpdb->prefix . 'ebay_auctions', $account_id, $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET site_id = %d', $wpdb->prefix . 'ebay_categories', $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET account_id = %d, site_id = %d', $wpdb->prefix . 'ebay_log', $account_id, $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET account_id = %d, site_id = %d', $wpdb->prefix . 'ebay_messages', $account_id, $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET account_id = %d, site_id = %d', $wpdb->prefix . 'ebay_orders', $account_id, $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET account_id = %d, site_id = %d', $wpdb->prefix . 'ebay_profiles', $account_id, $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET site_id = %d', $wpdb->prefix . 'ebay_payment', $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET site_id = %d', $wpdb->prefix . 'ebay_shipping', $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET account_id = %d, site_id = %d', $wpdb->prefix . 'ebay_store_categories', $account_id, $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET account_id = %d, site_id = %d', $wpdb->prefix . 'ebay_transactions', $account_id, $site_id ) );
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 
 	} // assignAllDataToDefaultAccount()
 
@@ -804,7 +804,7 @@ class WPL_Setup extends WPL_Core {
 		// show message
 		$msg = sprintf('<b>Warning: There are %s using an account which does not exist anymore.</b>',$what_exactly) . '<br><br>';
 		$msg .= 'This can happen when you delete an account from WP-Lister without removing all listings, profiles and orders first.'. '<br>';
-		$msg .= sprintf('Please click the button below to assign all found items to your default account <b>%s</b> (ID %s).', $default_account_title, $default_account_id ) . '<br><br>';
+		$msg .= sprintf('Please click the button below to assign all found items to your default account <b>%s</b> (ID %s).', wple_esc_data( $default_account_title ), intval( $default_account_id ) ) . '<br><br>';
 		$msg .= sprintf('<a href="%s" class="button button-secondary">Assign found items to default account</a>', $btn_url );
 		wple_show_message($msg,'warn');
 
@@ -840,7 +840,7 @@ class WPL_Setup extends WPL_Core {
 			array_merge( array( $wpdb->prefix . 'ebay_orders', intval( $default_account_id ) ), $active_account_ids )
 		) );
 		// echo $wpdb->last_query;
-		echo $wpdb->last_error;
+		echo wple_esc_data( $wpdb->last_error );
 
 		// show message
 		$msg = 'All items have been assigned to your default account.';
@@ -914,7 +914,7 @@ class WPL_Setup extends WPL_Core {
 				wple_show_message( 
 					'<p>'
 					// . '<b>Warning: '. __( 'Your ebay token has expired on', 'wp-lister-for-ebay' ) . ' ' . $expdate
-					. '<b> '. sprintf( __( 'Warning: The token for your eBay account %s has expired on %s.', 'wp-lister-for-ebay' ), $account->title, $expdate )
+					. '<b> '. sprintf( __( 'Warning: The token for your eBay account %s has expired on %s.', 'wp-lister-for-ebay' ), wple_esc_data( $account->title ), wple_esc_data( $expdate ) )
 					. ' (' . human_time_diff( strtotime($expdate) ) . ' ago) '.'</b>'
 					. '<br><br>'
 					. 'To refresh your eBay token, please click "Refresh Token" and follow the instructions in the right sidebar.'
@@ -929,7 +929,7 @@ class WPL_Setup extends WPL_Core {
 				wple_show_message( 
 					'<p>'
 					// . '<b>Warning: '. __( 'Your eBay token will expire on', 'wp-lister-for-ebay' ) . ' ' . $expdate
-					. '<b> '. sprintf( __( 'Warning: The token for your eBay account %s will expire on %s.', 'wp-lister-for-ebay' ), $account->title, $expdate )
+					. '<b> '. sprintf( __( 'Warning: The token for your eBay account %s will expire on %s.', 'wp-lister-for-ebay' ), wple_esc_data( $account->title ), wple_esc_data( $expdate ) )
 					. ' (in ' . human_time_diff( strtotime($expdate) ) . ') '.'</b>'
 					. '<br><br>'
 					. 'To refresh your eBay token, please click "Refresh Token" and follow the instructions in the right sidebar.'
@@ -963,7 +963,7 @@ class WPL_Setup extends WPL_Core {
 				} else {
 
 					$account       = isset( WPLE()->accounts[ $token_data['account_id'] ] ) ? WPLE()->accounts[ $token_data['account_id'] ]: false;
-					$account_title = $account ? $account->title . '('.$account->site_code.')' : 'Default';
+					$account_title = $account ? wple_esc_data( $account->title . '('.$account->site_code.')' ) : 'Default';
 					$recheck_url   = wp_nonce_url( 'admin.php?page=wplister-tools&action=GetTokenStatus', 'e2e_tools_page' );
 					$refresh_url   = 'admin.php?page=wplister-settings&tab=accounts&action=wple_edit_account&ebay_account=' . $token_data['account_id'];
 					$msg1  = sprintf( __( 'The token for your eBay account %s seems to be invalid.', 'wp-lister-for-ebay' ), $account_title );

@@ -111,7 +111,7 @@ class EbayOrdersPage extends WPL_Page {
                     $processed_accounts[] = $account->user_name;
 
                     // show ebay_order report
-                    $msg .= sprintf( __( '%s order(s) found on eBay for account %s.', 'wp-lister-for-ebay' ), $tm->count_total, $account->title ) . '<br>';
+                    $msg .= sprintf( __( '%s order(s) found on eBay for account %s.', 'wp-lister-for-ebay' ), $tm->count_total, wple_esc_data( $account->title ) ) . '<br>';
                     $msg .= __( 'Timespan', 'wp-lister-for-ebay' ) .': '. $tm->getHtmlTimespan() . '&nbsp;&nbsp;';
                     $msg .= '<a href="#" onclick="jQuery(\'.ebay_order_report\').toggle();return false;">'.__( 'show details', 'wp-lister-for-ebay' ).'</a>';
                     $msg .= $tm->getHtmlReport();
@@ -204,7 +204,7 @@ class EbayOrdersPage extends WPL_Page {
 		if ( ! empty($duplicateOrders) ) {
 
 			// built message
-			$msg  = '<p><b>Warning: '.__( 'There are duplicate orders for', 'wp-lister-for-ebay' ).' '.join(', ',$duplicateOrders).'</b>';
+			$msg  = '<p><b>Warning: '.__( 'There are duplicate orders for', 'wp-lister-for-ebay' ).' '.wple_esc_data( join(', ',$duplicateOrders) ).'</b>';
 			$msg .= '<br>';
 			$msg .= 'This can happen when the scheduled order update is triggered twice at the same time - which is a rare <a href="http://wordpress.stackexchange.com/a/122805" target="_blank">race condition issue</a> in the WordPress scheduling system WP-Cron.';
 			$msg .= '<br><br>';
@@ -314,15 +314,15 @@ class EbayOrdersPage extends WPL_Page {
 
 					// build table row
 					$msg .= "<tr>";
-					$msg .= "<td>".$order['date_created']."</td>";
-					$msg .= "<td style='color:$color_id'>".$order['order_id']."</td>";
+					$msg .= "<td>".wple_esc_data( $order['date_created'] )."</td>";
+					$msg .= "<td style='color:$color_id'>".wple_esc_data( $order['order_id'] )."</td>";
 					$msg .= "<td>".wc_price($order['total'])."</td>";
 					$msg .= "<td>".count((array)$order['items'])."</td>";
-					$msg .= "<td>".$order['LastTimeModified']."</td>";
+					$msg .= "<td>".wple_esc_data( $order['LastTimeModified'] )."</td>";
 					// $msg .= "<td>".$order['item_id']."</td>";
 					// $msg .= "<td>".$reduced_product_id."</td>";
 					// $msg .= "<td>".$new_stock_value."</td>";
-					$msg .= "<td style='color:$color_status'>".$order['CompleteStatus']."</td>";
+					$msg .= "<td style='color:$color_status'>".wple_esc_data( $order['CompleteStatus'] )."</td>";
 					$msg .= "<td>".$wc_order_msg."</td>";
 					$msg .= "<td>".$actions."</td>";
 					// $msg .= "<td>$edit_link (ID $post_id)</td>";

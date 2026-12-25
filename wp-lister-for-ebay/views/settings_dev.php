@@ -479,7 +479,7 @@
                             <select id="log_file" class=" required-entry select" style="width: auto;">
                                 <option value="" selected>-- Select a log file --</option>
                                 <?php foreach ( $wpl_log_files as $file ): ?>
-                                <option name="<?php esc_attr_e( basename( $file ) ); ?>"><?php echo basename( $file ); ?></option>
+                                <option name="<?php esc_attr_e( basename( $file ) ); ?>"><?php echo wple_esc_data( basename( $file ) ); ?></option>
                                 <?php endforeach; ?>
                             </select>
                             <button type="button" class="button" id="view_log"><?php _e( 'Download Log', 'wp-lister-for-ebay' ); ?></button>

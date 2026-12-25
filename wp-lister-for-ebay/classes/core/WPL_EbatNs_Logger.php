@@ -31,7 +31,7 @@ class WPL_EbatNs_Logger{
 		$data['site_id']    = $site_id ? $site_id : 0;
 		$data['account_id'] = $account_id ? $account_id : 0;
 		$wpdb->insert($wpdb->prefix.'ebay_log', $data);
-		if ( $wpdb->last_error ) echo 'Error in WPL_EbatNs_Logger::__construct: '.$wpdb->last_error.'<br>'.$wpdb->last_query;
+		if ( $wpdb->last_error ) echo 'Error in WPL_EbatNs_Logger::__construct: '.wple_esc_data( $wpdb->last_error ).'<br>'.wple_esc_data( $wpdb->last_query );
 		$this->id = $wpdb->insert_id;
 
 	}
@@ -121,7 +121,7 @@ class WPL_EbatNs_Logger{
 					$wpdb->update($wpdb->prefix.'ebay_log', $data, array( 'id' => $this->id ));
 
 					if ( $wpdb->last_error ) {
-						echo 'Error in WPL_EbatNs_Logger::log() - subject '.$subject.' - '.$wpdb->last_error.'<br>'.$wpdb->last_query;
+						echo 'Error in WPL_EbatNs_Logger::log() - subject '.$subject.' - '.wple_esc_data( $wpdb->last_error ).'<br>'.wple_esc_data( $wpdb->last_query );
 					}
 				}
 			}
@@ -138,7 +138,7 @@ class WPL_EbatNs_Logger{
             // insert into db
 	        if ( !empty( $data ) ) {
 		        $wpdb->update( $wpdb->prefix . 'ebay_log', $data, array( 'id' => $this->id ) );
-		        if ( $wpdb->last_error ) echo 'Error in WPL_EbatNs_Logger::updateLog() - '.$wpdb->last_error.'<br>'.$wpdb->last_query;
+		        if ( $wpdb->last_error ) echo 'Error in WPL_EbatNs_Logger::updateLog() - '.wple_esc_data( $wpdb->last_error ).'<br>'.wple_esc_data( $wpdb->last_query );
 	        }
 
 

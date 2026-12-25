@@ -142,12 +142,12 @@ class WPL_InventoryCheck extends WPL_Model  {
 
 		// return if empty
 		if ( empty( $out_of_sync_products ) ) {
-			$this->showMessage('All '.$mode.' listings seem to be in sync.', 0, 1);
+			$this->showMessage('All '.wple_esc_data( $mode ).' listings seem to be in sync.', 0, 1);
 			return;
 		}
 
 		$msg = '<p>';
-		$msg .= 'Warning: '.sizeof($out_of_sync_products).' '.$mode.' listings are out of sync or missing in WooCommerce.';
+		$msg .= 'Warning: '.sizeof($out_of_sync_products).' '.wple_esc_data( $mode ).' listings are out of sync or missing in WooCommerce.';
 		$msg .= '</p>';
 
 		// table header
@@ -169,12 +169,12 @@ class WPL_InventoryCheck extends WPL_Model  {
 
 			// get column data
 			$qty          = $item['qty'];
-			$sku          = get_post_meta( $item['post_id'], '_sku', true );
+			$sku          = wple_esc_data( get_post_meta( $item['post_id'], '_sku', true ) );
 			$stock        = $item['stock'];
-			$title        = $item['auction_title'];
+			$title        = wple_esc_data( $item['auction_title'] );
 			$post_id      = $item['post_id'];
-			$ebay_id      = $item['ebay_id'];
-			$status       = $item['status'];
+			$ebay_id      = wple_esc_data( $item['ebay_id'] );
+			$status       = wple_esc_data( $item['status'] );
 			$exists       = $item['exists'];
 			$locked       = $item['locked'] ? 'locked' : '';
 			$price        = wc_price( $item['price'] );
@@ -197,7 +197,7 @@ class WPL_InventoryCheck extends WPL_Model  {
 
 			// build links
 			$ebay_url = $item['ViewItemURL'] ? $item['ViewItemURL'] : $ebay_url = 'http://www.ebay.com/itm/'.$ebay_id;
-			$ebay_link = '<a href="'.$ebay_url.'" target="_blank">'.$ebay_id.'</a>';
+			$ebay_link = '<a href="'.esc_url( $ebay_url ).'" target="_blank">'.$ebay_id.'</a>';
 			$edit_link = '<a href="post.php?action=edit&post='.$post_id.'" target="_blank">'.$title.'</a>';
 
 			// mark non existent products
@@ -218,7 +218,7 @@ class WPL_InventoryCheck extends WPL_Model  {
 
 
 			if ( $item['profile_start_price'] ) {
-				$price .= ' ('. $item['profile_start_price'] .')';
+				$price .= ' ('. wple_esc_data( $item['profile_start_price'] ) .')';
 			}
 
 			// build table row
@@ -242,13 +242,13 @@ class WPL_InventoryCheck extends WPL_Model  {
 		$msg .= '<p>';
 
 		// show 'check again' button
-		$url  = 'admin.php?page=wplister-tools&action=check_wc_out_of_sync&mode='.$mode.'&prices='.$compare_prices.'&_wpnonce='.wp_create_nonce('e2e_tools_page');
+		$url  = 'admin.php?page=wplister-tools&action=check_wc_out_of_sync&mode='.urlencode( (string) $mode ).'&prices='.urlencode( (string) $compare_prices ).'&_wpnonce='.wp_create_nonce('e2e_tools_page');
 		$msg .= '<a href="'.$url.'" class="button">'.__( 'Check again', 'wp-lister-for-ebay' ).'</a> &nbsp; ';
 
 		// show 'mark all as changed' button
 		if ( $mode == 'published' )
 		if ( $published_count ) {
-			$url = 'admin.php?page=wplister-tools&action=check_wc_out_of_sync&mode='.$mode.'&prices='.$compare_prices.'&mark_as_changed=yes&_wpnonce='.wp_create_nonce('e2e_tools_page');
+			$url = 'admin.php?page=wplister-tools&action=check_wc_out_of_sync&mode='.urlencode( (string) $mode ).'&prices='.urlencode( (string) $compare_prices ).'&mark_as_changed=yes&_wpnonce='.wp_create_nonce('e2e_tools_page');
 			$msg .= '<a href="'.$url.'" class="button">'.__( 'Mark all as changed', 'wp-lister-for-ebay' ).'</a> &nbsp; ';
 			$msg .= 'Click this button to mark all found listings as changed in WP-Lister, then revise all changed listings.';
 		} else {
@@ -342,18 +342,18 @@ class WPL_InventoryCheck extends WPL_Model  {
 		foreach ( $out_of_stock_products as $item ) {
 
 			// get column data
-			$sku     = get_post_meta( $item['post_id'], '_sku', true );
+			$sku     = wple_esc_data( get_post_meta( $item['post_id'], '_sku', true ) );
 			$qty     = $item['quantity'];
 			$stock   = $item['stock'] . ' x ';
-			$title   = $item['auction_title'];
+			$title   = wple_esc_data( $item['auction_title'] );
 			$post_id = $item['post_id'];
-			$ebay_id = $item['ebay_id'];
-			$status  = $item['status'];
+			$ebay_id = wple_esc_data( $item['ebay_id'] );
+			$status  = wple_esc_data( $item['status'] );
 			$exists  = $item['exists'];
 
 			// build links
 			$ebay_url = $item['ViewItemURL'] ? $item['ViewItemURL'] : $ebay_url = 'http://www.ebay.com/itm/'.$ebay_id;
-			$ebay_link = '<a href="'.$ebay_url.'" target="_blank">'.$ebay_id.'</a>';
+			$ebay_link = '<a href="'.esc_url( $ebay_url ).'" target="_blank">'.$ebay_id.'</a>';
 			$edit_link = '<a href="post.php?action=edit&post='.$post_id.'" target="_blank">'.$title.'</a>';
 
 			// mark non existent products
@@ -464,18 +464,18 @@ class WPL_InventoryCheck extends WPL_Model  {
 
             // get column data
             $qty     = $item['quantity'] - $item['quantity_sold'];
-            $sku     = get_post_meta( $item['post_id'], '_sku', true );
+            $sku     = wple_esc_data( get_post_meta( $item['post_id'], '_sku', true ) );
             $stock   = $item['stock'] . ' x ';
-            $title   = $item['auction_title'];
+            $title   = wple_esc_data( $item['auction_title'] );
             $post_id = $item['post_id'];
-            $ebay_id = $item['ebay_id'];
-            $status  = $item['status'];
+            $ebay_id = wple_esc_data( $item['ebay_id'] );
+            $status  = wple_esc_data( $item['status'] );
             $exists  = $item['exists'];
             $date_ended = $item['date_finished'] ? $item['date_finished'] : $item['end_date'];
 
             // build links
             $ebay_url = $item['ViewItemURL'] ? $item['ViewItemURL'] : $ebay_url = 'http://www.ebay.com/itm/'.$ebay_id;
-            $ebay_link = '<a href="'.$ebay_url.'" target="_blank">'.$ebay_id.'</a>';
+            $ebay_link = '<a href="'.esc_url( $ebay_url ).'" target="_blank">'.$ebay_id.'</a>';
             $edit_link = '<a href="post.php?action=edit&post='.$post_id.'" target="_blank">'.$title.'</a>';
 
             // mark non existent products
@@ -706,11 +706,11 @@ class WPL_InventoryCheck extends WPL_Model  {
 			$actual_line_items    = $item['actual_line_items'];
 			$recorded_line_items  = $item['recorded_line_items'];
 			$line_items_mismatch  = $item['line_items_mismatch'];
-			$ebay_order_id        = $item['order_id'];
+			$ebay_order_id        = wple_esc_data( $item['order_id'] );
 			$wc_order_id          = $item['post_id'];
 			$total                = $item['total'];
-			$buyer_name           = $item['buyer_name'];
-			$buyer_userid         = $item['buyer_userid'];
+			$buyer_name           = wple_esc_data( $item['buyer_name'] );
+			$buyer_userid         = wple_esc_data( $item['buyer_userid'] );
 
 			// build links
 			$ebay_order_url  = 'admin.php?page=wplister-orders&s='.$ebay_order_id;

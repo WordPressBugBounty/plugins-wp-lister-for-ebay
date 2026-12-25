@@ -93,7 +93,7 @@ class EbayMarketplaceModel extends WPL_Model {
 
         } catch ( Exception $e ) {
             WPLE()->logger->error('Error #'. $e->getCode() .': Failed getting Item Condition Policies. eBay said "'. $e->getMessage() .'".');
-            wple_show_message( __('Error #'. $e->getCode() .': Failed getting Item Condition Policies. eBay said "'. $e->getMessage() .'".' ) );
+            wple_show_message( __('Error #'. $e->getCode() .': Failed getting Item Condition Policies. eBay said "'. wple_esc_data( $e->getMessage() ) .'".' ) );
             return false;
         }
     }

@@ -73,14 +73,14 @@ class TemplatesTable extends WP_List_Table {
             case 'type':
                 return $item[$column_name] == 'user' ? __( 'User', 'wp-lister-for-ebay' ) : __('Default', 'wp-lister-for-ebay' );
             case 'folder':
-                return $item['template_id'];
+                return wple_esc_data( $item['template_id'] );
             case 'last_modified':
                 //return $item['last_modified'];
                 $date = gmdate( get_option('date_format'), $item[$column_name] );
                 $time = gmdate( get_option('time_format'), $item[$column_name] );
                 return "$date<br>$time";
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
     
@@ -115,21 +115,21 @@ class TemplatesTable extends WP_List_Table {
         //Build row actions
         $nonce = wp_create_nonce( 'wple_templates_page' );
         $actions = array(
-            'wple_preview_template'          => sprintf('<a href="?page=%s&action=%s&template=%s&_wpnonce=%s&width=820&height=550&TB_iframe=true" target="%s" class="%s">%s</a>',$page,'wple_preview_template',$item['template_id'], $nonce, $preview_target,$preview_class,__( 'Preview', 'wp-lister-for-ebay' )),
-            'edit'                      => sprintf('<a href="?page=%s&action=%s&template=%s">%s</a>',$page,'edit',$item['template_id'],__( 'Edit', 'wp-lister-for-ebay' )),
-            'duplicate'                 => sprintf('<a href="#" onclick="wpl_duplicate_tpl(\'%s\');return false;">%s</a>',$item['template_id'],__( 'Duplicate', 'wp-lister-for-ebay' )),
-            'delete_listing_template'   => sprintf('<a href="?page=%s&action=%s&template=%s&_wpnonce=%s">%s</a>',$page,'delete_listing_template',$item['template_id'],$nonce,__( 'Delete', 'wp-lister-for-ebay' )),
-            'download_listing_template' => sprintf('<a href="?page=%s&action=%s&template=%s&_wpnonce=%s">%s</a>',$page,'download_listing_template',$item['template_id'],$nonce,__( 'Download', 'wp-lister-for-ebay' )),
+            'wple_preview_template'          => sprintf('<a href="?page=%s&action=%s&template=%s&_wpnonce=%s&width=820&height=550&TB_iframe=true" target="%s" class="%s">%s</a>',$page,'wple_preview_template',esc_attr( rawurlencode( $item['template_id'] ) ), $nonce, $preview_target,$preview_class,__( 'Preview', 'wp-lister-for-ebay' )),
+            'edit'                      => sprintf('<a href="?page=%s&action=%s&template=%s">%s</a>',$page,'edit',esc_attr( rawurlencode( $item['template_id'] ) ),__( 'Edit', 'wp-lister-for-ebay' )),
+            'duplicate'                 => sprintf('<a href="#" onclick="wpl_duplicate_tpl(\'%s\');return false;">%s</a>',esc_attr( esc_js( $item['template_id'] ) ),__( 'Duplicate', 'wp-lister-for-ebay' )),
+            'delete_listing_template'   => sprintf('<a href="?page=%s&action=%s&template=%s&_wpnonce=%s">%s</a>',$page,'delete_listing_template',esc_attr( rawurlencode( $item['template_id'] ) ),$nonce,__( 'Delete', 'wp-lister-for-ebay' )),
+            'download_listing_template' => sprintf('<a href="?page=%s&action=%s&template=%s&_wpnonce=%s">%s</a>',$page,'download_listing_template',esc_attr( rawurlencode( $item['template_id'] ) ),$nonce,__( 'Download', 'wp-lister-for-ebay' )),
             // 'pathinfo'  => '<span style="color:silver">Location: '. $item['template_path'] .'</span>',
         );
         
         // make title link to edit page
-        $title = sprintf('<a href="?page=%s&action=%s&template=%s" class="title_link">%s</a>', $page, 'edit', $item['template_id'], $item['template_name'] );
+        $title = sprintf('<a href="?page=%s&action=%s&template=%s" class="title_link">%s</a>', $page, 'edit', esc_attr( rawurlencode( $item['template_id'] ) ), wple_esc_data( $item['template_name'] ) );
 
         //Return the title contents
         return sprintf('%1$s <br><span style="color:gray">%2$s</span>%3$s',
             /*$1%s*/ $title,
-            /*$2%s*/ $item['template_description'],
+            /*$2%s*/ wple_esc_data( $item['template_description'] ),
         #    /*$2%s*/ dirname($item['template_path']),
             /*$3%s*/ $this->row_actions($actions)
         );
@@ -148,7 +148,7 @@ class TemplatesTable extends WP_List_Table {
         return sprintf(
             '<input type="checkbox" name="%1$s[]" value="%2$s" />',
             /*$1%s*/ $this->_args['singular'],  //Let's simply repurpose the table's singular label ("template")
-            /*$2%s*/ $item['template_id']        //The value of the checkbox should be the record's id
+            /*$2%s*/ wple_esc_data( $item['template_id'] )        //The value of the checkbox should be the record's id
         );
     }
     

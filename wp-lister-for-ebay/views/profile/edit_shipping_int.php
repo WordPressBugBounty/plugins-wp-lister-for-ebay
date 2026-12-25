@@ -34,7 +34,7 @@
 										<select multiple="multiple" class="wple_chosen_select select_location" id="" name="wpl_e2e_int_shipping_options_flat[][location][]" data-placeholder="Select locations" style="">
 											<?php
 												foreach ( $wpl_shipping_locations as $location => $desc )
-													echo '<option value="' . $location . '" ' . selected( ! empty( $service['location'] ) && in_array( $location, $service['location'] ), true ) . '>' . $desc . '</option>';
+													echo '<option value="' . wple_esc_data( $location ) . '" ' . selected( ! empty( $service['location'] ) && in_array( $location, $service['location'] ), true ) . '>' . wple_esc_data( $desc ) . '</option>';
 											?>
 										</select>
 										<!--
@@ -42,11 +42,11 @@
 												title="Location" class="required-entry select select_location" style="width:100%;">
 											<option value="">-- <?php echo __( 'Please select', 'wp-lister-for-ebay' ); ?> --</option>
 											<?php foreach ($wpl_shipping_locations as $loc => $desc) : ?>
-												<option value="<?php echo $loc ?>" 
+												<option value="<?php echo wple_esc_data( $loc ) ?>" 
 													<?php if ( @$service['location'] == $loc ) : ?>
 														selected="selected"
 													<?php endif; ?>
-													><?php echo $desc ?></option>
+													><?php echo wple_esc_data( $desc ) ?></option>
 											<?php endforeach; ?>
 										</select>
 										-->
@@ -58,10 +58,10 @@
 										</select>
 									</td><td>
 										<input type="text" name="wpl_e2e_int_shipping_options_flat[][price]" 
-											value="<?php echo isset( $service['price'] ) ? $service['price'] : '' ?>" class="price_input field_price" />
+											value="<?php echo isset( $service['price'] ) ? wple_esc_data( $service['price'] ) : '' ?>" class="price_input field_price" />
 									</td><td>
 										<input type="text" name="wpl_e2e_int_shipping_options_flat[][add_price]" 
-											value="<?php echo isset( $service['add_price'] ) ? $service['add_price'] : '' ?>" class="price_input field_add_price" />
+											value="<?php echo isset( $service['add_price'] ) ? wple_esc_data( $service['add_price'] ) : '' ?>" class="price_input field_add_price" />
 									</td><td>
 										<input type="button" value="<?php echo __( 'remove', 'wp-lister-for-ebay' ); ?>" class="button" 
 											onclick="jQuery(this).parent().parent().remove();" />
@@ -104,7 +104,7 @@
 										<select multiple="multiple" class="wple_chosen_select select_location" id="" name="wpl_e2e_int_shipping_options_calc[][location][]" data-placeholder="Select locations" style="">
 											<?php
 												foreach ( $wpl_shipping_locations as $location => $desc )
-													echo '<option value="' . $location . '" ' . selected( ! empty( $service['location'] ) && in_array( $location, $service['location'] ), true ) . '>' . $desc . '</option>';
+													echo '<option value="' . wple_esc_data( $location ) . '" ' . selected( ! empty( $service['location'] ) && in_array( $location, $service['location'] ), true ) . '>' . wple_esc_data( $desc ) . '</option>';
 											?>
 										</select>
 										<!--
@@ -112,11 +112,11 @@
 												title="Location" class="required-entry select select_location" style="width:100%;">
 											<option value="">-- <?php echo __( 'Please select', 'wp-lister-for-ebay' ); ?> --</option>
 											<?php foreach ($wpl_shipping_locations as $loc => $desc) : ?>
-												<option value="<?php echo $loc ?>" 
+												<option value="<?php echo wple_esc_data( $loc ) ?>" 
 													<?php if ( @$service['location'] == $loc ) : ?>
 														selected="selected"
 													<?php endif; ?>
-													><?php echo $desc ?></option>
+													><?php echo wple_esc_data( $desc ) ?></option>
 											<?php endforeach; ?>
 										</select>
 										-->
@@ -145,7 +145,7 @@
 										title="Type" class="required-entry select select_shipping_int_calc_profile" style="">
 									<option value="">-- <?php echo __( 'no discount profile', 'wp-lister-for-ebay' ) ?> --</option>
 									<?php foreach ($wpl_shipping_calc_profiles as $shipping_profile) : ?>
-										<option value="<?php echo $shipping_profile->DiscountProfileID ?>" <?php if ( @$item_details['shipping_int_calc_profile'] == $shipping_profile->DiscountProfileID ): ?>selected="selected"<?php endif; ?>><?php echo $shipping_profile->DiscountProfileName ?></option>
+										<option value="<?php echo wple_esc_data( $shipping_profile->DiscountProfileID ) ?>" <?php if ( @$item_details['shipping_int_calc_profile'] == $shipping_profile->DiscountProfileID ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $shipping_profile->DiscountProfileName ) ?></option>
 									<?php endforeach; ?>
 								</select>
 								<br class="clear" />
@@ -155,7 +155,7 @@
 		                            <?php wplister_tooltip(__('Fees a seller might assess for the shipping of the item (in addition to whatever the shipping service might charge).', 'wp-lister-for-ebay')) ?>
 								</label>
 								<input type="text" name="wpl_e2e_InternationalPackagingHandlingCosts"
-									value="<?php echo isset( $item_details['InternationalPackagingHandlingCosts'] ) ? $item_details['InternationalPackagingHandlingCosts'] : ''; ?>"  class="text_input" />
+									value="<?php echo isset( $item_details['InternationalPackagingHandlingCosts'] ) ? wple_esc_data( $item_details['InternationalPackagingHandlingCosts'] ) : ''; ?>"  class="text_input" />
 
 							</div>
 
@@ -170,7 +170,7 @@
 										title="Type" class="required-entry select select_shipping_int_flat_profile" style="">
 									<option value="">-- <?php echo __( 'no discount profile', 'wp-lister-for-ebay' ) ?> --</option>
 									<?php foreach ($wpl_shipping_flat_profiles as $shipping_profile) : ?>
-										<option value="<?php echo $shipping_profile->DiscountProfileID ?>" <?php if ( @$item_details['shipping_int_flat_profile'] == $shipping_profile->DiscountProfileID ): ?>selected="selected"<?php endif; ?>><?php echo $shipping_profile->DiscountProfileName ?></option>
+										<option value="<?php echo wple_esc_data( $shipping_profile->DiscountProfileID ) ?>" <?php if ( @$item_details['shipping_int_flat_profile'] == $shipping_profile->DiscountProfileID ): ?>selected="selected"<?php endif; ?>><?php echo wple_esc_data( $shipping_profile->DiscountProfileName ) ?></option>
 									<?php endforeach; ?>
 								</select>
 								
@@ -200,7 +200,7 @@
 								<select multiple="multiple" class="wple_chosen_select" id="wpl_e2e_ShipToLocations" name="wpl_e2e_ShipToLocations[]" data-placeholder="Select locations" style="width: 65%;">
 									<?php
 										foreach ( $wpl_shipping_locations as $location => $desc )
-											echo '<option value="' . $location . '" ' . selected( ! empty( $item_details['ShipToLocations'] ) && in_array( $location, (array)$item_details['ShipToLocations'] ), true ) . '>' . $desc . '</option>';
+											echo '<option value="' . wple_esc_data( $location ) . '" ' . selected( ! empty( $item_details['ShipToLocations'] ) && in_array( $location, (array)$item_details['ShipToLocations'] ), true ) . '>' . wple_esc_data( $desc ) . '</option>';
 									?>
 								</select>
 								<br class="clear" />
@@ -212,7 +212,7 @@
 								<select multiple="multiple" class="wple_chosen_select" id="wpl_e2e_ExcludeShipToLocations" name="wpl_e2e_ExcludeShipToLocations[]" data-placeholder="Select locations" style="width: 65%;">
 									<?php
 										foreach ( $wpl_exclude_locations as $location => $desc )
-											echo '<option value="' . $location . '" ' . selected( ! empty( $item_details['ExcludeShipToLocations'] ) && in_array( $location, (array)$item_details['ExcludeShipToLocations'] ), true ) . '>' . $desc . '</option>';
+											echo '<option value="' . wple_esc_data( $location ) . '" ' . selected( ! empty( $item_details['ExcludeShipToLocations'] ) && in_array( $location, (array)$item_details['ExcludeShipToLocations'] ), true ) . '>' . wple_esc_data( $desc ) . '</option>';
 									?>
 								</select>
 								<br class="clear" />

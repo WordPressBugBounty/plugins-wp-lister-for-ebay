@@ -82,9 +82,9 @@
 
 		<div class="submit" style="padding-top: 0; float: left;">
             <p class="categorySelector" style="margin:0;float:left;">
-                <input type="hidden" name="wpl_e2e_default_ebay_category_id" id="ebay_category_id_default" value="<?php echo $wpl_default_category_id ?>" class="">
+                <input type="hidden" name="wpl_e2e_default_ebay_category_id" id="ebay_category_id_default" value="<?php echo wple_esc_data( $wpl_default_category_id ) ?>" class="">
 	        	<b><?php echo __( 'Default category', 'wp-lister-for-ebay' ) ?>:</b>
-                <span id="ebay_category_name_default" class="text_input"><?php echo $wpl_default_category_name ?></span> <span id="clear_default_category_span">[<a href="#" id="clear_default_category">Remove</a>]</span><br>
+                <span id="ebay_category_name_default" class="text_input"><?php echo wp_kses_post( (string) $wpl_default_category_name ) ?></span> <span id="clear_default_category_span">[<a href="#" id="clear_default_category">Remove</a>]</span><br>
 	        	<?php echo __( 'Use this to make additional item conditions available in your profile.', 'wp-lister-for-ebay' ) ?>
             </p>
         </div>
@@ -111,7 +111,7 @@
         <!-- <h3><?php echo __( 'Backup and restore category mappings', 'wp-lister-for-ebay' ); ?></h3> -->
 
             <p>
-                <a href="<?php echo $wpl_form_action ?>&action=wplister_export_categories_map&account_id=<?php echo $wpl_account_id; ?>&_wpnonce=<?php echo wp_create_nonce( 'wplister_export_categories_map' ); ?>" class="button"><?php echo __( 'Export category mappings', 'wp-lister-for-ebay' ); ?></a>
+                <a href="<?php echo $wpl_form_action ?>&action=wplister_export_categories_map&account_id=<?php echo wple_esc_data( $wpl_account_id ); ?>&_wpnonce=<?php echo wp_create_nonce( 'wplister_export_categories_map' ); ?>" class="button"><?php echo __( 'Export category mappings', 'wp-lister-for-ebay' ); ?></a>
             </p>
 
             <p>
@@ -121,7 +121,7 @@
                     <?php wp_nonce_field( 'wplister_import_categories_map' ); ?>
                     <input type="hidden" name="action" value="wplister_import_categories_map" />
                     <input type="file" name="wpl_file_upload" onchange="this.form.submit();" />
-                    <input type="hidden" name="account_id" value="<?php echo $wpl_account_id; ?>" />
+                    <input type="hidden" name="account_id" value="<?php echo wple_esc_data( $wpl_account_id ); ?>" />
 
                 </form>
             </p>
@@ -135,8 +135,8 @@
 		jQuery( document ).ready(
 			function () {
 
-				var wpl_site_id    = '<?php echo $wpl_site_id ?>';
-				var wpl_account_id = '<?php echo $wpl_account_id ?>';
+				var wpl_site_id    = '<?php echo intval( $wpl_site_id ) ?>';
+				var wpl_account_id = '<?php echo intval( $wpl_account_id ) ?>';
 				var wple_ajax_nonce = '<?php echo wp_create_nonce( 'wple_ajax_nonce' ); ?>';
 
 				// select default ebay category button

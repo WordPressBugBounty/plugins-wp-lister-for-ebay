@@ -70,14 +70,14 @@ class CategoriesMapTable extends WP_List_Table {
     function column_default($item, $column_name){
         switch($column_name){
             case 'category':
-                return $item['category'];
+                return wple_esc_data( $item['category'] );
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
     
     function column_category( $item ) {
-        $category_name = $item['category'];
+        $category_name = wple_esc_data( $item['category'] );
 
         // indicate if category was imported from eBay
         $term_id = $item['term_id'];
@@ -86,7 +86,7 @@ class CategoriesMapTable extends WP_List_Table {
             $full_cat_path = strip_tags( EbayCategoriesModel::getFullStoreCategoryName( $ebay_cat_id ) );
             $tooltip_msg   = 'This category has been imported from eBay.<br><br>Original eBay Store category:<br><b>'.$full_cat_path.'</b><br>(ID '.$ebay_cat_id.')';
             $img_url       = WPLE_PLUGIN_URL . 'img/info.png';
-            $category_name .= '&nbsp;<img src="'.$img_url.'" style="height:12px; padding:0;" class="tips" data-tip="'.$tooltip_msg.'"/>';
+            $category_name .= '&nbsp;<img src="'.$img_url.'" style="height:12px; padding:0;" class="tips" data-tip="'.wple_esc_tip( $tooltip_msg ).'"/>';
         }
 
         return $category_name;
@@ -102,7 +102,7 @@ class CategoriesMapTable extends WP_List_Table {
         $name = apply_filters_deprecated( 'wplister_get_ebay_category_name', array($name, $item['ebay_category_id']), '2.8.4', 'wple_get_ebay_category_name' );
         $name = apply_filters( 'wple_get_ebay_category_name', $name, $item['ebay_category_id'] );
 
-        if ( $item['ebay_category_id'] && ! $name ) $name = '<span style="color:darkred;">' . __( 'Unknown category ID', 'wp-lister-for-ebay' ).': '.$item['ebay_category_id'] . '</span>';
+        if ( $item['ebay_category_id'] && ! $name ) $name = '<span style="color:darkred;">' . __( 'Unknown category ID', 'wp-lister-for-ebay' ).': '.wple_esc_data( $item['ebay_category_id'] ) . '</span>';
         elseif ( $item['ebay_category_id'] && ! $leaf ) $name .= '<br><span style="color:darkred;">' . __( 'This is not a leaf category', 'wp-lister-for-ebay' ).'!</span>';
 
         $tpl  = '
@@ -112,8 +112,8 @@ class CategoriesMapTable extends WP_List_Table {
                 <input type="button" class="button button-small button-secondary btn_remove_category" value="' . __( 'remove', 'wp-lister-for-ebay' ) . '" >
             </span>
             <p class="categorySelector" style="margin:0;">
-                <input type="hidden" name="wpl_e2e_ebay_category_id['.$id.']"   id="ebay_category_id_'.$id.'"   value="' . $item['ebay_category_id'] .'" class="" />
-                <span id="ebay_category_name_'.$id.'" class="text_input" >' . $name . '</span>
+                <input type="hidden" name="wpl_e2e_ebay_category_id['.$id.']"   id="ebay_category_id_'.$id.'"   value="' . wple_esc_data( $item['ebay_category_id'] ) .'" class="" />
+                <span id="ebay_category_name_'.$id.'" class="text_input" >' . wp_kses_post( (string) $name ) . '</span>
             </p>
         </div>
         ';
@@ -130,7 +130,7 @@ class CategoriesMapTable extends WP_List_Table {
         $name = apply_filters_deprecated( 'wplister_get_store_category_name', array($name, $item['store_category_id']), '2.8.4', 'wple_get_store_category_name' );
         $name = apply_filters( 'wple_get_store_category_name', $name, $item['store_category_id'] );
 
-        if ( $item['store_category_id'] && ! $name ) $name = '<span style="color:darkred;">' . __( 'Unknown category ID', 'wp-lister-for-ebay' ).': '.$item['store_category_id'] . '</span>';
+        if ( $item['store_category_id'] && ! $name ) $name = '<span style="color:darkred;">' . __( 'Unknown category ID', 'wp-lister-for-ebay' ).': '.wple_esc_data( $item['store_category_id'] ) . '</span>';
         // elseif ( $item['store_category_id'] && ! $leaf ) $name .= '<br><span style="color:darkred;">' . __( 'This is not a leaf category', 'wp-lister-for-ebay' ).'!</span>';
 
         $tpl  = '
@@ -140,8 +140,8 @@ class CategoriesMapTable extends WP_List_Table {
                 <input type="button" class="button button-small button-secondary btn_remove_category" value="' . __( 'remove', 'wp-lister-for-ebay' ) . '" >
             </span>
             <p class="categorySelector" style="margin:0;">
-                <input type="hidden" name="wpl_e2e_store_category_id['.$id.']"   id="store_category_id_'.$id.'"   value="' . $item['store_category_id'] .'" class="" />
-                <span id="store_category_name_'.$id.'" class="text_input" >' . $name . '</span>
+                <input type="hidden" name="wpl_e2e_store_category_id['.$id.']"   id="store_category_id_'.$id.'"   value="' . wple_esc_data( $item['store_category_id'] ) .'" class="" />
+                <span id="store_category_name_'.$id.'" class="text_input" >' . wp_kses_post( (string) $name ) . '</span>
             </p>
         </div>
         ';
@@ -162,21 +162,21 @@ class CategoriesMapTable extends WP_List_Table {
                 <select name="account_id">
                     <!-- <option value=""><?php _e( 'All accounts', 'wp-lister-for-ebay' ) ?></option> -->
                     <?php foreach ( WPLE()->accounts as $account ) : ?>
-                        <option value="<?php echo $account->id ?>"
+                        <option value="<?php echo wple_esc_data( $account->id ) ?>"
                             <?php if ( $account_id == $account->id ) echo 'selected'; ?>
-                            ><?php echo $account->title ?></option>
+                            ><?php echo wple_esc_data( $account->title ) ?></option>
                     <?php endforeach; ?>
                 </select>            
 
                 <input type="submit" name="select_account" id="post-query-submit" class="button" value="Select Account">
 
-                <a href="#" data-site_id="<?php echo $selected_account->site_id ?>" data-account_id="<?php echo $selected_account->id ?>" class="btn_update_ebay_data_for_site button" style="vertical-align:bottom"><?php echo sprintf( __( 'Refresh categories for account %s', 'wp-lister-for-ebay' ), $selected_account->title ) ?></a>
+                <a href="#" data-site_id="<?php echo wple_esc_data( $selected_account->site_id ) ?>" data-account_id="<?php echo wple_esc_data( $selected_account->id ) ?>" class="btn_update_ebay_data_for_site button" style="vertical-align:bottom"><?php echo sprintf( __( 'Refresh categories for account %s', 'wp-lister-for-ebay' ), wple_esc_data( $selected_account->title ) ) ?></a>
 
             <?php else : ?>
 
-                <input type="hidden" name="account_id" value="<?php echo $account_id ?>">
+                <input type="hidden" name="account_id" value="<?php echo wple_esc_data( $account_id ) ?>">
 
-                <a href="#" data-site_id="<?php echo $selected_account->site_id ?>" data-account_id="<?php echo $selected_account->id ?>" class="btn_update_ebay_data_for_site button" style="vertical-align:bottom"><?php echo sprintf( __( 'Refresh categories for account %s', 'wp-lister-for-ebay' ), $selected_account->title ) ?></a>
+                <a href="#" data-site_id="<?php echo wple_esc_data( $selected_account->site_id ) ?>" data-account_id="<?php echo wple_esc_data( $selected_account->id ) ?>" class="btn_update_ebay_data_for_site button" style="vertical-align:bottom"><?php echo sprintf( __( 'Refresh categories for account %s', 'wp-lister-for-ebay' ), wple_esc_data( $selected_account->title ) ) ?></a>
 
             <?php endif; ?>
 

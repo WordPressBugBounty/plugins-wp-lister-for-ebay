@@ -78,14 +78,14 @@ class ProfilesTable extends WP_List_Table {
                 if ( $item[$column_name] == 'ClassifiedAd' ) $type = __( 'Classified Ad', 'wp-lister-for-ebay' );
                 return $type;
             case 'listing_duration':
-                if ( 'GTC' == $item['listing_duration'] ) return '<span style="color:silver">'.$item['listing_duration'].'</span>';
-                return str_replace('Days_','',$item[$column_name]) .' '. __( 'days', 'wp-lister-for-ebay' );
+                if ( 'GTC' == $item['listing_duration'] ) return '<span style="color:silver">'.wple_esc_data( $item['listing_duration'] ).'</span>';
+                return wple_esc_data( str_replace('Days_','',$item[$column_name]) ) .' '. __( 'days', 'wp-lister-for-ebay' );
             case 'price':
-                return $item['details']->start_price ?? '';
+                return wple_esc_data( $item['details']->start_price ?? '' );
             case 'category':
-                return $item['details']->ebay_category_1_name;
+                return wp_kses_post( $item['details']->ebay_category_1_name ?? '' );
             default:
-                return print_r($item,true); //Show the whole array for troubleshooting purposes
+                return wple_esc_data( $item ); //Show the whole array for troubleshooting purposes
         }
     }
     
@@ -123,12 +123,12 @@ class ProfilesTable extends WP_List_Table {
         );
 
         // make title link to edit page
-        $title = sprintf('<a href="?page=%s&action=%s&profile=%s" class="title_link">%s</a>', $page, 'edit', $item['profile_id'], $item['profile_name'] );
+        $title = sprintf('<a href="?page=%s&action=%s&profile=%s" class="title_link">%s</a>', $page, 'edit', $item['profile_id'], wple_esc_data( $item['profile_name'] ) );
         
         //Return the title contents
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>%3$s',
             /*$1%s*/ $title,
-            /*$2%s*/ $item['profile_description'],
+            /*$2%s*/ wple_esc_data( $item['profile_description'] ),
             /*$3%s*/ $this->row_actions($actions)
         );
     }
@@ -142,9 +142,9 @@ class ProfilesTable extends WP_List_Table {
 
             return sprintf(
                 '<a href="admin.php?page=wplister-templates&action=edit&template=%1$s" title="%2$s">%3$s</a>',
-                /*$1%s*/ $template_id,
+                /*$1%s*/ esc_attr( rawurlencode( $template_id ) ),
                 /*$2%s*/ __( 'Edit', 'wp-lister-for-ebay' ),
-                /*$3%s*/ $template_name
+                /*$3%s*/ wple_esc_data( $template_name )
             );
         }
 
@@ -154,7 +154,7 @@ class ProfilesTable extends WP_List_Table {
     }
 
     function column_account($item) {
-        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? WPLE()->accounts[ $item['account_id'] ]->title : 'NONE';
+        $account_title = isset( WPLE()->accounts[ $item['account_id'] ] ) ? wple_esc_data( WPLE()->accounts[ $item['account_id'] ]->title ) : 'NONE';
         return sprintf('%1$s <br><span style="color:silver">%2$s</span>',
             /*$1%s*/ $account_title,
             /*$2%s*/ EbayController::getEbaySiteCode( $item['site_id'] )
