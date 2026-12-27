@@ -591,7 +591,9 @@ class TemplatesPage extends WPL_Page {
 		// init model
 		$ibm = new ItemBuilderModel();
 		$preview_html = $ibm->getPreviewHTML( $template_id, $listing_id );
-		echo $preview_html;
+		echo '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' . esc_html__( 'Preview', 'wp-lister-for-ebay' ) . '</title></head><body style="margin:0;">';
+		echo wple_preview_frame( $preview_html, 'height:100vh;' );
+		echo '</body></html>';
 		exit();		
 
 	}

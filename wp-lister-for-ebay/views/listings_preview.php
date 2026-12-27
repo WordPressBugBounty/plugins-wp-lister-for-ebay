@@ -516,7 +516,7 @@
 <br>
 <hr>
 
-<?php echo $wpl_preview_html ?>
+<?php echo wple_preview_frame( $wpl_preview_html, 'height:85vh; min-height:600px;' ) ?>
 
 
 <!-- show image size as tooltip -->

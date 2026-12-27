@@ -106,6 +106,20 @@ function wple_esc_data( $var ) {
 }
 
 /**
+ * Listing HTML (description, template) for a page in the admin area: in a sandboxed frame, as on eBay,
+ * where the HTML has no access to the page around it.
+ *
+ * @param string $html
+ * @param string $style CSS for the frame
+ * @return string
+ */
+function wple_preview_frame( $html, $style ) {
+	return '<iframe class="wple-preview-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" style="display:block; width:100%; border:0; ' . esc_attr( $style ) . '"'
+		. ' title="' . esc_attr__( 'Preview', 'wp-lister-for-ebay' ) . '"'
+		. ' srcdoc="' . htmlspecialchars( '<base target="_blank">' . $html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) . '"></iframe>';
+}
+
+/**
  * Text from a request, ready to be written to the log: control characters removed, length limited.
  *
  * @param mixed $var
