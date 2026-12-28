@@ -3,7 +3,7 @@ Contributors: wp-lab
 Tags: ebay, woocommerce, products, export
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 3.8.17.6
+Stable tag: 3.8.17.7
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -102,6 +102,9 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 6. Template Editor
 
 == Changelog ==
+= 3.8.17.7 - 2026-12-28 =
+* Security: improved handling of old log files. Please update as soon as possible.
+
 = 3.8.17.6 - 2026-12-27 =
 * Hardened listing and template preview.
 * Scripts in listing templates no longer run in the preview; listings on eBay are not affected.

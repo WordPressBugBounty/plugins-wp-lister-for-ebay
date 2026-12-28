@@ -48,7 +48,7 @@ class WPL_Logger{
 				$key     = self::getFileKey();
 				$logfile = $logdir.'/'. date( 'Y-m-d' ) .'-'. $key .'.log';
 				$oldfile = $logdir.'/wplister-old-'. $key .'.log';
-				$this->renameLegacyLogFiles( $key );
+				$legacy  = $this->renameLegacyLogFiles( $key );
 
 				// cap a single day's logfile. 78d70f63e swapped size rotation for
 				// date-based files plus delete_old_logs(), which bounds how *many*
@@ -65,6 +65,9 @@ class WPL_Logger{
 				$this->file      = $logfile;
 			}
 			$this->strdate = 'Y/m/d H:i:s';
+			if ( ! empty( $legacy['renamed'] ) || ! empty( $legacy['deleted'] ) ) {
+				$this->info( 'Log files with a date as name: ' . $legacy['renamed'] . ' renamed, ' . $legacy['deleted'] . ' deleted' );
+			}
 
 			// a logfile that starts mid-sentence is a support trap - say why it does
 			if ( $rotated ) {
@@ -83,7 +86,7 @@ class WPL_Logger{
 			if ( ( isset( $_SERVER['REQUEST_METHOD'] ) && $_SERVER['REQUEST_METHOD'] == 'POST' ) || is_admin() ) {
 				$this->info( 
 					$_SERVER['REQUEST_METHOD'] . ': ' . 
-					wple_log_excerpt( $_SERVER['QUERY_STRING'], 2000 ) . ' - ' . 
+					wple_log_excerpt( preg_replace( '/(consumer_(?:key|secret)=)[^&]*/i', '$1...', (string) $_SERVER['QUERY_STRING'] ), 2000 ) . ' - ' . 
 					( isset( $_POST['action'] ) ? sanitize_key($_POST['action']) : '' ) .' - '. 
 					( isset( $_POST['do']     ) ? sanitize_key($_POST['do'])     : '' )  
 				);
@@ -189,13 +192,17 @@ class WPL_Logger{
 	/**
 	 * Give log files written by older versions (2026-11-28.log, wplister-old.log) their keyed
 	 * name, so the guessable ones do not stay downloadable until the daily cleanup removes them.
+	 *
+	 * @return array number of files: renamed, deleted
 	 */
 	private function renameLegacyLogFiles( $key ) {
 		$legacy = glob( $this->log_dir . '/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].log' );
 		if ( ! is_array( $legacy ) ) $legacy = array();
 		if ( file_exists( $this->log_dir . '/wplister-old.log' ) ) $legacy[] = $this->log_dir . '/wplister-old.log';
 
+		$count = array( 'renamed' => 0, 'deleted' => 0 );
 		foreach ( $legacy as $file ) {
+			if ( is_link( $file ) || ! is_file( $file ) ) continue;
 			$base   = basename( $file, '.log' );
 			$target = $this->log_dir . '/' . $base . '-' . $key . '.log';
 
@@ -207,9 +214,47 @@ class WPL_Logger{
 			// not moved (a parallel request was faster, or the target is taken as well):
 			// a guessable log file must not stay where it is
 			if ( file_exists( $target ) || ! @rename( $file, $target ) ) {
-				if ( file_exists( $file ) ) @unlink( $file );
+				if ( file_exists( $file ) && @unlink( $file ) ) $count['deleted']++;
+			} else {
+				$count['renamed']++;
 			}
 		}
+		return $count;
+	}
+
+	/**
+	 * Delete the log files of very old versions, whatever the log setting is, and stop directory
+	 * listings of uploads/wp-lister/.
+	 * No .htaccess here: eBay buyers load the files of the listing templates from below this folder.
+	 */
+	public static function removeOldLogs() {
+		$uploads = wp_upload_dir( null, false );
+		$dir     = $uploads['basedir'] . '/wp-lister';
+		if ( is_link( $dir ) || ! is_dir( $dir ) ) return;
+
+		$deleted = 0;
+		$failed  = 0;
+		foreach ( array( 'wplister.log', 'wplister-old.log' ) as $name ) {
+			$file = $dir . '/' . $name;
+			if ( is_link( $file ) || ! is_file( $file ) ) continue;
+			if ( @unlink( $file ) ) $deleted++; else $failed++;
+		}
+		if ( $deleted || $failed ) {
+			WPLE()->logger->info( "Log files of old versions: $deleted deleted" . ( $failed ? ", $failed could not be deleted" : '' ) );
+		}
+
+		foreach ( array( 'index.php' => "<?php // Silence is golden.\n", 'index.html' => '' ) as $name => $content ) {
+			$file = $dir . '/' . $name;
+			if ( ! file_exists( $file ) && ! is_link( $file ) ) @file_put_contents( $file, $content );
+		}
+	}
+
+	// once after every update, on the first request of the site - of each site in a multisite
+	public static function removeOldLogsOnUpdate() {
+		if ( get_option( 'wple_old_logs_removed' ) === WPLE_PLUGIN_VERSION ) return;
+
+		self::removeOldLogs();
+		update_option( 'wple_old_logs_removed', WPLE_PLUGIN_VERSION );
 	}
 
     public function delete_old_logs( $days_to_keep ) {

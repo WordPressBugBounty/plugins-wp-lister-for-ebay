@@ -95,13 +95,12 @@ class EbayController {
 
         // save SessionID to DB
         update_option('wplister_ebay_sessionid', $SessionID);
-        WPLE()->logger->info( 'new SessionID: ' . $SessionID );
+        WPLE()->logger->info( 'new SessionID received' );
 
 
         // build auth url
         $query = array( 'RuName' => $this->RuName, 'SessID' => $SessionID );
         $url = $this->GetEbaySignInUrl() . '&' . http_build_query( $query, '', '&' );
-        WPLE()->logger->info( 'AuthUrl: ' . $url );
 
         return $url;
     }

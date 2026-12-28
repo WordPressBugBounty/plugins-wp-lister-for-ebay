@@ -159,6 +159,9 @@ class WPL_CronActions extends WPL_Core {
         WPLE()->logger->info("*** WP-CRON: cron_daily_schedule()");
         $manually = isset($_REQUEST['action']) && $_REQUEST['action'] == 'wple_run_daily_schedule' ? true : false;
 
+		// log files of very old versions - whatever the log settings are
+		WPL_Logger::removeOldLogs();
+
 		// clean log table
 		do_action('wple_clean_log_table');
 		do_action('wple_clean_tables');

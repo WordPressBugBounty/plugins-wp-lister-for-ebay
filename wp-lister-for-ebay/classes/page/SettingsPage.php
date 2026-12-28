@@ -79,7 +79,7 @@ class SettingsPage extends WPL_Page {
 			$auth_url = $this->EC->getAuthUrl();
 			$this->EC->closeEbay();
 
-			WPLE()->logger->info( "wplRedirectToAuthURL() to: " . $auth_url );
+			WPLE()->logger->info( "wplRedirectToAuthURL()" );
 			wp_redirect( $auth_url );
 		}
 
@@ -95,7 +95,7 @@ class SettingsPage extends WPL_Page {
             // get auth url
             $auth_url = EbayController::getOAuthUrl( $sandbox );
 
-            WPLE()->logger->info( "wplRedirectToOAuthURL() to: " . $auth_url );
+            WPLE()->logger->info( "wplRedirectToOAuthURL()" );
 
             wp_redirect( $auth_url );
             exit;
@@ -858,7 +858,7 @@ class SettingsPage extends WPL_Page {
                 $account->default_ebay_category_id = $data['default_ebay_category_id'];
                 $account->categories_map_ebay = maybe_serialize( $data['categories_map_ebay'] );
                 $account->categories_map_store = maybe_serialize( $data['categories_map_store'] );
-                WPLE()->logger->info( 'New account: '. print_r( $account, 1 ) );
+                WPLE()->logger->info( 'Categories imported into account #'. $account_id );
                 $account->update();
                 WPLE()->loadAccounts();
             } else {
