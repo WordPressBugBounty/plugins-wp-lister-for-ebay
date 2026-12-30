@@ -297,11 +297,21 @@
 					<div class="postbox" id="TemplatesBox">
 						<h3 class="hndle"><span><?php echo __( 'Template', 'wp-lister-for-ebay' ); ?></span></h3>
 						<div class="inside">
+							<?php if ( empty( $wpl_template_files ) ) : ?>
+								<p id="wple_no_templates_hint">
+									<?php echo __( 'You do not have a listing template yet. Every profile needs one.', 'wp-lister-for-ebay' ); ?>
+									<br>
+									<a href="<?php echo esc_url( admin_url( 'admin.php?page=wplister-templates&action=add_new_template' ) ); ?>" target="_blank"><?php echo __( 'Create a listing template', 'wp-lister-for-ebay' ); ?></a>
+									<?php echo __( '(opens in a new tab), save it, then reload this page.', 'wp-lister-for-ebay' ); ?>
+								</p>
+							<?php endif; ?>
 							<?php foreach ($wpl_template_files as $tpl) : ?>
 								<?php
 									$tpl_name = $tpl['template_name'];
 									$tpl_path = $tpl['template_path'];
 									$checked  = ( isset($item_details['template'] ) && $item_details['template'] == $tpl_path ) ? 'checked="checked"' : '';
+									// only one template and none chosen yet (a new profile): preselect it
+									if ( empty( $item_details['template'] ) && count( $wpl_template_files ) == 1 ) $checked = 'checked="checked"';
 								?>
 
 								<input type="radio" value="<?php echo wple_esc_data( $tpl_path ) ?>" id="template-<?php echo wple_esc_data( basename($tpl_path) ) ?>" name="wpl_e2e_template" class="post-format" <?php echo $checked ?> > 

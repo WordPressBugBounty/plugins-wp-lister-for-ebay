@@ -185,7 +185,9 @@ class WPL_Model {
 			// #240 - generic error on listing item
 			if ( $error->getErrorCode() == 240 ) { 
 				$longMessage .= '<br><br>'. '<b>Note:</b> The message above is a generic error message from eBay which is not to be taken literally.';
-				$longMessage .= '<br>'. 'Below you find an explaination as to what triggered the above error:';
+				// #77187: eBay does not always send a reason with #240 - any further entries in the same
+				// response are separate messages, not necessarily the cause. Do not claim they are.
+				$longMessage .= '<br>'. 'eBay does not always state the reason. Any further messages shown below are separate eBay responses and may be unrelated to this error.';
 			}
 			
 			// #1047 - Auction closed / The auction has been closed.
@@ -422,18 +424,30 @@ class WPL_Model {
 			// 	$extraMsg = '';
 			// }
 
+			// eBay names the offending field in ErrorParameters - for #17460 (unrecognized item
+			// specific) the aspect name is returned there and nowhere else, which is why the
+			// listings table showed a bare "Error desconocido (17460)" with an empty LongMessage.
+			// Read it through the getter: EbatNs_SimpleType defines __get() but no __isset(), so
+			// empty( $error->ErrorParameters ) was always true and the two blocks that used to sit
+			// below never ran. They would have fatalled anyway - ErrorParameterType has no
+			// __toString(), and they only fed $htmlMsg, which the listings table does not render.
+			// Appending to $longMessage instead reaches all three consumers: $htmlMsg, the admin
+			// notice, and the LongMessage persisted in last_errors.
+			$error_parameters = array();
+			foreach ( (array) $error->getErrorParameters() as $param ) {
+				$param_value = is_object( $param ) ? $param->getValue() : $param;
+				if ( $param_value === null || $param_value === '' ) continue;
+				$error_parameters[] = htmlspecialchars( $param_value );
+			}
+			if ( ! empty( $error_parameters ) ) {
+				$longMessage .= '<br><code>' . join( '</code> <code>', $error_parameters ) . '</code>';
+			}
+
 			// display error message - if this is not an ajax request
 			$class = ( $error->SeverityCode == 'Error') ? 'error' : 'updated update-nag';
 			$htmlMsg  = '<div id="message" class="'.$class.'" style="display:block !important;"><p>';
 			$htmlMsg .= '<b>' . $error->SeverityCode . ': ' . $shortMessage . '</b>' . ' (#'  . $error->getErrorCode() . ') ';
 			$htmlMsg .= '<br>' . $longMessage . '';
-
-			// handle optional ErrorParameters
-			if ( ! empty( $error->ErrorParameters ) ) {
-				foreach ( $error->ErrorParameters as $param ) {
-					$htmlMsg .= '<br><code>' . $param . '</code>';
-				}
-			}
 
 			$htmlMsg .= '</p></div>';
 			// $htmlMsg .= $extraMsg;
@@ -443,13 +457,6 @@ class WPL_Model {
 				$type = ( $error->SeverityCode == 'Error') ? 'error' : 'info';
 				$htmlError = '<b>' . $error->SeverityCode . ': ' . $shortMessage . '</b>' . ' (#'  . $error->getErrorCode() . ') ';
 				$htmlError .= '<br>' . $longMessage;
-
-				// handle optional ErrorParameters
-				if ( ! empty( $error->ErrorParameters ) ) {
-					foreach ( $error->ErrorParameters as $param ) {
-						$htmlError .= '<br><code>' . $param . '</code>';
-					}
-				}
 				wple_show_message( $htmlError, $type, ['persistent'=>true]);
 				//echo $htmlMsg;
 			}
@@ -643,6 +650,42 @@ class WPL_Model {
 		return $timestamp;
 	}
 
+
+
+	/**
+	 * GeteBayDetails for one DetailName, as the FALLBACK behind the Sell Metadata API
+	 * (EbaySiteDetailsModel). Returns the response only when eBay answered successfully,
+	 * otherwise null - and the caller must then keep its stored data. After eBay's
+	 * decommission date (2027-06-30) the call is not even attempted.
+	 * An optional handler (e.g. ShippingServiceDetailsType) may be attached first.
+	 *
+	 * @return object|null
+	 */
+	function fetchEbayDetailsFromTrading( $session, $detail_name, $handler_type = null, $handler = null ) {
+		$this->trading_details_error = '';
+		if ( ! class_exists( 'EbaySiteDetailsModel' ) || ! EbaySiteDetailsModel::tradingAvailable() ) {
+			$this->trading_details_error = 'GeteBayDetails is decommissioned';
+			return null;
+		}
+
+		$this->initServiceProxy( $session );
+		if ( $handler_type && $handler ) {
+			$this->_cs->setHandler( $handler_type, $handler );
+		}
+
+		$req = new GeteBayDetailsRequestType();
+		$req->setDetailName( $detail_name );
+		$res = $this->_cs->GeteBayDetails( $req );
+
+		if ( ! $this->handleResponse( $res ) ) {
+			$err = isset( $this->result->errors[0] ) ? $this->result->errors[0] : null;
+			$this->trading_details_error = 'GeteBayDetails ' . ( $err ? '#' . $err->ErrorCode . ' ' . wp_strip_all_tags( $err->ShortMessage ) : 'failed' );
+			return null;
+		}
+		return $res;
+	}
+
+	public $trading_details_error = '';
 
 }
 

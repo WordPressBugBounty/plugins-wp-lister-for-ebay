@@ -116,7 +116,27 @@
 									<?php echo __( 'eBay Token', 'wp-lister-for-ebay' ); ?>
 	                                <?php // wplister_tooltip('') ?>
 								</label>
-								<input type="text" name="wplister_token" id="wpl-token" value="<?php echo str_replace('"','&quot;', $wpl_account->token ); ?>" class="text_input" />
+								<?php // the saved token is never rendered into the page - only a fingerprint ?>
+								<input type="text" name="wplister_token" id="wpl-token" value="" autocomplete="off" spellcheck="false" class="text_input"
+									placeholder="<?php echo esc_attr( $wpl_account->token ? __( 'Saved — leave empty to keep', 'wp-lister-for-ebay' ) : __( 'Not set', 'wp-lister-for-ebay' ) ); ?>" />
+								<p class="desc" style="display: block;">
+									<?php if ( $wpl_account->token ) : ?>
+										<?php echo esc_html( sprintf( __( 'Saved (%s).', 'wp-lister-for-ebay' ), WPLE_SecretFieldHelper::fingerprint( $wpl_account->token ) ) ); ?>
+										<?php if ( ! empty( $wpl_account->valid_until ) ) echo esc_html( sprintf( __( 'Valid until %s.', 'wp-lister-for-ebay' ), $wpl_account->valid_until ) ); ?>
+										<br>
+										<label style="float:none;width:auto;display:inline;">
+											<input type="checkbox" name="wplister_token_remove" value="1" id="wpl-token_remove" />
+											<?php echo esc_html__( 'Remove saved token', 'wp-lister-for-ebay' ); ?>
+										</label>
+									<?php else : ?>
+										<?php echo esc_html__( 'No legacy token saved.', 'wp-lister-for-ebay' ); ?>
+									<?php endif; ?>
+									<?php if ( ! empty( $wpl_account->oauth_token ) || ! empty( $wpl_account->refresh_token ) ) : ?>
+										<br><?php echo esc_html( sprintf( __( 'OAuth: access token %1$s, refresh token %2$s.', 'wp-lister-for-ebay' ),
+											$wpl_account->oauth_token ? WPLE_SecretFieldHelper::fingerprint( $wpl_account->oauth_token ) : '-',
+											$wpl_account->refresh_token ? WPLE_SecretFieldHelper::fingerprint( $wpl_account->refresh_token ) : '-' ) ); ?>
+									<?php endif; ?>
+								</p>
 								<br class="clear" />
 
 							</div>
@@ -151,7 +171,7 @@
 
 
 	<?php if ( get_option('wplister_log_level') > 6 ): ?>
-	<!-- <pre><?php echo wple_esc_data( $wpl_account ); ?></pre> -->
+	<!-- <pre><?php echo esc_html( str_replace( '--', '- -', print_r( WPLE_SecretFieldHelper::redact( $wpl_account, array( 'token', 'oauth_token', 'refresh_token' ) ), true ) ) ); ?></pre> -->
 	<?php endif; ?>
 
 

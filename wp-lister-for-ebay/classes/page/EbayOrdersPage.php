@@ -61,6 +61,10 @@ class EbayOrdersPage extends WPL_Page {
 	public function onDisplayEbayOrdersPage() {
 		$this->check_wplister_setup();
 
+		if ( ! WPLE_IS_LITE_VERSION && WPLE()->isConfirmedStagingSite() ) {
+			wple_show_message( esc_html__( 'This is a staging site: "Update orders" loads your eBay orders into this list, but does not create WooCommerce orders. To test that, use "Create Order" on a single order; WooCommerce may then send an email to the buyer.', 'wp-lister-for-ebay' ), 'info' );
+		}
+
 		// handle update ALL from eBay action
 		if ( $this->requestAction() == 'wple_update_orders' ) {
 		    check_admin_referer( 'wplister_update_orders' );

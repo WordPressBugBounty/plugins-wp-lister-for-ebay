@@ -35,6 +35,7 @@ class ProfilesModel extends WPL_Model {
 			'professional_grader'   => '_ebay_professional_grader',
 			'grade' => '_ebay_grade',
 			'certification_number' => '_ebay_certification_number',
+			'numerical_grade' => '_ebay_numerical_grade',
 			'bestoffer_enabled' => '_ebay_bestoffer_enabled',
 			'bo_autoaccept_price' => '_ebay_bo_autoaccept_price',
 			'bo_minimum_price' => '_ebay_bo_minimum_price',
@@ -108,7 +109,7 @@ class ProfilesModel extends WPL_Model {
 
 		if ( $item ) {
             $item['details'] = self::decodeObject( $item['details'], true );
-            $item['conditions'] = unserialize( $item['conditions'] );
+            $item['conditions'] = $item['conditions'] ? unserialize( $item['conditions'] ) : array(); // empty in all new profiles
 
             // get category names
             $item['details']['ebay_category_1_name'] = EbayCategoriesModel::getCategoryName( $item['details']['ebay_category_1_id'], $item['site_id'] );
@@ -123,7 +124,42 @@ class ProfilesModel extends WPL_Model {
 		return $item;
 	}
 
+	/**
+	 * Listing currency and item country for a new profile (a German seller on
+	 * ebay.de got US / USD). The currency follows the eBay site, because eBay only accepts the
+	 * site's own currency. The country is the WooCommerce store country when it is set, since
+	 * that is where the items ship from; otherwise the site's country. Unknown site: US / USD.
+	 */
+	static function getDefaultCountryAndCurrency( $site_id, $store_country = '' ) {
+		$sites = array(
+			0   => array( 'US', 'USD' ), 2   => array( 'CA', 'CAD' ), 3   => array( 'GB', 'GBP' ),
+			15  => array( 'AU', 'AUD' ), 16  => array( 'AT', 'EUR' ), 23  => array( 'BE', 'EUR' ),
+			71  => array( 'FR', 'EUR' ), 77  => array( 'DE', 'EUR' ), 100 => array( 'US', 'USD' ),
+			101 => array( 'IT', 'EUR' ), 123 => array( 'BE', 'EUR' ), 146 => array( 'NL', 'EUR' ),
+			186 => array( 'ES', 'EUR' ), 193 => array( 'CH', 'CHF' ), 201 => array( 'HK', 'HKD' ),
+			203 => array( 'IN', 'INR' ), 205 => array( 'IE', 'EUR' ), 207 => array( 'MY', 'MYR' ),
+			210 => array( 'CA', 'CAD' ), 211 => array( 'PH', 'PHP' ), 212 => array( 'PL', 'PLN' ),
+			216 => array( 'SG', 'SGD' ),
+		);
+		$site_id = is_numeric( $site_id ) ? (int) $site_id : 0;
+		list( $country, $currency ) = isset( $sites[ $site_id ] ) ? $sites[ $site_id ] : $sites[0];
+
+		// WooCommerce stores "DE" or "US:CA" (country:state)
+		$store_country = strtoupper( substr( (string) $store_country, 0, 2 ) );
+		if ( preg_match( '/^[A-Z]{2}$/', $store_country ) ) $country = $store_country;
+
+		return array( $country, $currency );
+	}
+
 	function newItem() {
+
+		$site_id = get_option( 'wplister_ebay_site_id', 0 );
+		$default_account_id = get_option( 'wplister_default_account_id' );
+		if ( $default_account_id && class_exists( 'WPLE_eBayAccount' ) ) {
+			$account = new WPLE_eBayAccount( $default_account_id );
+			if ( isset( $account->site_id ) && $account->site_id !== null && $account->site_id !== '' ) $site_id = $account->site_id;
+		}
+		list( $default_country, $default_currency ) = self::getDefaultCountryAndCurrency( $site_id, get_option( 'woocommerce_default_country', '' ) );
 
 		$item = array(
 			"profile_id"          => false,
@@ -137,8 +173,8 @@ class ProfilesModel extends WPL_Model {
 			"auction_type"            => "FixedPriceItem",
 			"condition_id"            => "1000",
 			"counter_style"           => "BasicStyle",
-			"country"                 => "US",
-			"currency"                => "USD",
+			"country"                 => $default_country,
+			"currency"                => $default_currency,
 			"dispatch_time"           => "2",
 			"ebay_category_1_id"      => "",
 			"ebay_category_1_name"    => null,

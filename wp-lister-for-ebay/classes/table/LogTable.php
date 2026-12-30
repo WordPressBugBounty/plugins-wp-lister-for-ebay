@@ -526,6 +526,7 @@ class LogTable extends WP_List_Table {
             'GetUserPreferences',
             'GeteBayDetails',
             'GetShippingDiscountProfiles',
+            'getCombinedShippingRules',
             'CompleteSale',
         );
         $usertype = ( isset($_REQUEST['usertype']) ? wple_clean($_REQUEST['usertype']) : false);

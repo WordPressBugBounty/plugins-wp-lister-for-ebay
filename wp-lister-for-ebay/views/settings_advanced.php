@@ -61,7 +61,7 @@
 
 					<?php if ( ( ! is_multisite() ) || ( is_main_site() ) ) : ?>
 					<div class="postbox" id="UninstallSettingsBox">
-						<h3 class="hndle"><span><?php echo __( 'Uninstall on deactivation', 'wp-lister-for-ebay' ) ?></span></h3>
+						<h3 class="hndle"><span><?php echo __( 'Delete data when the plugin is deleted', 'wp-lister-for-ebay' ) ?></span></h3>
 						<div class="inside">
 
 							<label for="wpl-option-uninstall" class="text_label"><?php echo __( 'Uninstall', 'wp-lister-for-ebay' ); ?></label>
@@ -70,7 +70,8 @@
 								<option value="1" <?php if ( $wpl_option_uninstall == '1' ): ?>selected="selected"<?php endif; ?>><?php echo __( 'Yes', 'wp-lister-for-ebay' ); ?></option>
 							</select>
 							<p class="desc" style="display: block;">
-								<?php echo __( 'Enable to completely remove listings, transactions and settings when deactivating the plugin.', 'wp-lister-for-ebay' ); ?><br><br>
+								<?php echo __( 'If set to Yes, all listings, profiles, orders and settings of WP-Lister are removed from the database when you delete the plugin. Deactivating or updating the plugin does not delete anything.', 'wp-lister-for-ebay' ); ?><br><br>
+								<?php echo __( 'If another copy of WP-Lister for eBay is installed (Lite, Pro or a beta version), the data is kept until you delete the last copy.', 'wp-lister-for-ebay' ); ?><br><br>
 								<?php echo __( 'To remove your listing templates as well, please delete the folder <code>wp-content/uploads/wp-lister/templates/</code>.', 'wp-lister-for-ebay' ); ?>
 								<!---->
 							</p>
@@ -251,6 +252,18 @@
 							</select>
 							<p class="desc" style="display: block;">
 								<?php echo __( 'It is recommended to keep the default setting.', 'wp-lister-for-ebay' ); ?><br>
+							</p>
+
+							<label for="wpl-enlarge_small_pictures" class="text_label">
+								<?php echo __( 'Enlarge small pictures', 'wp-lister-for-ebay' ); ?>
+                                <?php wplister_tooltip(__('eBay rejects listings and revisions with pictures smaller than 500 px on their longest side (error 21919137). If enabled, WP-Lister sends eBay an enlarged copy of each such picture when a listing is published, revised or relisted. Your original image files are never changed - the copies are stored in uploads/wp-lister/enlarged-pictures.', 'wp-lister-for-ebay')) ?>
+							</label>
+							<select id="wpl-enlarge_small_pictures" name="wpl_e2e_enlarge_small_pictures" class="required-entry select">
+								<option value="1" <?php if ( $wpl_enlarge_small_pictures != '0' ): ?>selected="selected"<?php endif; ?>><?php echo __( 'Yes', 'wp-lister-for-ebay' ); ?> (<?php _e('default', 'wp-lister-for-ebay' ); ?>)</option>
+								<option value="0" <?php if ( $wpl_enlarge_small_pictures == '0' ): ?>selected="selected"<?php endif; ?>><?php echo __( 'No', 'wp-lister-for-ebay' ); ?></option>
+							</select>
+							<p class="desc" style="display: block;">
+								<?php echo __( 'Send eBay an enlarged copy of pictures below 500 px. Enlarged pictures look softer than real photos of 1000 px or more.', 'wp-lister-for-ebay' ); ?>
 							</p>
 
 							<label for="wpl-gallery_items_limit" class="text_label">
@@ -695,9 +708,9 @@
 		                            <?php wplister_tooltip(__('Enable this to record refund line items in WooCommerce when the original eBay order is refunded.', 'wp-lister-for-ebay')) ?>
                                 </label>
                                 <select id="wpl-option-handle_ebay_refunds" name="wpl_e2e_handle_ebay_refunds" class=" required-entry select">
-                                    <option value="1" <?php selected( $wpl_handle_ebay_refunds, 1 ); ?>><?php echo __( 'Yes', 'wp-lister-for-ebay' ); ?> (<?php _e('default', 'wp-lister-for-ebay' ); ?>)</option>
+                                    <option value="1" <?php selected( $wpl_handle_ebay_refunds, 1 ); ?>><?php echo __( 'Yes', 'wp-lister-for-ebay' ); ?></option>
                                     <option value="2" <?php selected( $wpl_handle_ebay_refunds, 2 ); ?>><?php echo __( 'Yes, including line taxes', 'wp-lister-for-ebay' ); ?></option>
-                                    <option value="0" <?php selected( $wpl_handle_ebay_refunds, 0 ); ?>><?php echo __( 'No', 'wp-lister-for-ebay' ); ?></option>
+                                    <option value="0" <?php selected( $wpl_handle_ebay_refunds, 0 ); ?>><?php echo __( 'No', 'wp-lister-for-ebay' ); ?> (<?php _e('default', 'wp-lister-for-ebay' ); ?>)</option>
                                 </select>
                                 <p class="desc" style="display: block;">
 		                            <?php echo __( 'Record refund line items in WooCommerce when the original eBay order is refunded.', 'wp-lister-for-ebay' ); ?><br>

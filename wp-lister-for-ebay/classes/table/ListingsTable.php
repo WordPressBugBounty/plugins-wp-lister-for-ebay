@@ -155,7 +155,7 @@ class ListingsTable extends WP_List_Table {
             'wple_unlock'          => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_unlock',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Unlock', 'wp-lister-for-ebay' )),
             'wple_verify'          => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_verify',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Verify', 'wp-lister-for-ebay' )),
             'wple_publish2e'       => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_publish2e',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Publish', 'wp-lister-for-ebay' )),
-            'wple_open'            => sprintf('<a href="%s" target="_blank">%s</a>',esc_url( $item['ViewItemURL'] ),__( 'View on eBay', 'wp-lister-for-ebay' )),
+            'wple_open'            => sprintf('<a href="%s" target="_blank">%s</a>',esc_url( (string) $item['ViewItemURL'] ),__( 'View on eBay', 'wp-lister-for-ebay' )),
             'wple_revise'          => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_revise',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'Revise', 'wp-lister-for-ebay' )),
             'wple_end_item'        => sprintf('<a href="?page=%s&action=%s&auction=%s&_wpnonce=%s">%s</a>',$page,'wple_end_item',$item['id'], wp_create_nonce( 'bulk-auctions' ),__( 'End Listing', 'wp-lister-for-ebay' )),
             #'open'           => sprintf('<a href="%s" target="_blank">%s</a>',esc_url( $item['ViewItemURL'] ),__( 'Open in new tab', 'wp-lister-for-ebay' )),
@@ -183,7 +183,8 @@ class ListingsTable extends WP_List_Table {
             $listing_title .= '&nbsp;<img src="'.$img_url.'" style="height:11px; padding:0;" class="tips" data-tip="'.$tip_msg.'"/>&nbsp;';
             $parent = wc_get_product( $item['parent_id'] );
 
-            if ( $parent && ($item['auction_title'] == $parent->get_title() || $item['auction_title'] == get_post_meta( $item['parent_id'], '_ebay_title', true ) ) ) {
+            // #77438: also offered when the title misses one of the listing's attribute values (e.g. with a title prefix/suffix)
+            if ( $parent && ListingsModel::splitTitleIsBroken( $item['auction_title'], @$item['variations'], $parent->get_title(), get_post_meta( $item['parent_id'], '_ebay_title', true ) ) ) {
                 $actions['wple_fix_split_title'] = sprintf('<a href="?page=%s&action=%s&parent=%s&_wpnonce=%s">%s</a>',$page,'wple_fix_split_title',$item['parent_id'], wp_create_nonce( 'bulk-auctions' ),__( 'Fix Listing Title', 'wp-lister-for-ebay' ));
             }
         }
@@ -560,6 +561,25 @@ class ListingsTable extends WP_List_Table {
         echo '</tr>';
     }
 
+    // build the "»" toggle that reveals eBay's LongMessage - returns '' when there is nothing extra to show
+    private function buildLongMessageToggle( $result, $dom_id ){
+
+        // these are EbatNs ErrorType objects, where LongMessage is a protected property:
+        // isset() would always be false from out here, while __get() returns '' for anything unset.
+        // so read the property directly and make the decision on the resulting string.
+        $long_message  = property_exists( $result, 'LongMessage'  ) ? trim( (string) $result->LongMessage  ) : '';
+        $short_message = property_exists( $result, 'ShortMessage' ) ? trim( (string) $result->ShortMessage ) : '';
+
+        // nothing to reveal if eBay sent no long text - or just repeated the short one
+        if ( '' === $long_message || $long_message === $short_message ) return '';
+
+        $dom_id = esc_attr( $dom_id );
+
+        return ' <a href="#" onclick="jQuery(\'#'.$dom_id.'\').slideToggle();return false;">&raquo;</a>'
+             . '<div id="'.$dom_id.'" style="display:none;">'.esc_html( $long_message ).'</div>';
+
+    } // buildLongMessageToggle()
+
     // show errors and warnings
     function displayMessageRow( $item ){
         $listing_title = '';
@@ -572,15 +592,17 @@ class ListingsTable extends WP_List_Table {
             $tips_warnings = array();
             if ( is_array( $history ) ) {
                 foreach ($history['errors'] as $i => $result) {
-                    $tips_errors[] = '<b>'.wple_esc_data( $result->SeverityCode ).':</b> '.wp_kses_post( (string) $result->ShortMessage ).' ('.wple_esc_data( $result->ErrorCode ).') <a href="#" onclick="jQuery(\'#item_error_'.$item['id'].'_'.$i.'\').slideToggle();return false;">&raquo;</a><div id="item_error_'. $item['id'] .'_'. $i .'" style="display:none;">'. wp_kses_post( (string) $result->LongMessage ) .'</div>';
+                    $tips_errors[] = '<b>'.wple_esc_data( $result->SeverityCode ).':</b> '.wp_kses_post( (string) $result->ShortMessage ).' ('.wple_esc_data( $result->ErrorCode ).')'
+                                   . $this->buildLongMessageToggle( $result, 'item_error_'.$item['id'].'_'.$i );
                 }
-                foreach ($history['warnings'] as $result) {
+                foreach ($history['warnings'] as $i => $result) {
                     // hide redundant warnings like:
                     // 21917091 - Warning: Requested StartPrice and Quantity revision is redundant
                     // 21917092 - Warning: Requested Quantity revision is redundant.
                     // 21916620 - Warning: Variations with quantity '0' will be removed
                     if ( in_array( $result->ErrorCode, array( 21917091, 21917092, 21916620 ) ) ) continue;
-                    $tips_warnings[] = '<b>'.wple_esc_data( $result->SeverityCode ).':</b> '.wp_kses_post( (string) $result->ShortMessage ).' ('.wple_esc_data( $result->ErrorCode ).')';
+                    $tips_warnings[] = '<b>'.wple_esc_data( $result->SeverityCode ).':</b> '.wp_kses_post( (string) $result->ShortMessage ).' ('.wple_esc_data( $result->ErrorCode ).')'
+                                     . $this->buildLongMessageToggle( $result, 'item_warning_'.$item['id'].'_'.$i );
                 }
             }
             if ( ! empty( $tips_errors ) ) {
@@ -1354,6 +1376,22 @@ class ListingsTable extends WP_List_Table {
            if ( isset($summary->locked) ) $views['locked'] .= '<span class="count">('.$summary->locked.')</span>';
         }
 
+        // duplicates link - #77707
+        if ( ! empty( $summary->duplicates ) ) {
+            $view_url = add_query_arg( 'listing_status', 'duplicates', $base_url );
+            $class = ($current == 'duplicates' ? ' class="current"' :'');
+            $views['duplicates'] = "<a href='" . esc_url( $view_url ) . "' {$class} title='".esc_attr__( 'Products with more than one listing in the same eBay account', 'wp-lister-for-ebay' )."'>".__( 'Duplicates', 'wp-lister-for-ebay' )."</a>";
+            $views['duplicates'] .= '<span class="count">('.$summary->duplicates.')</span>';
+        }
+
+        // title mismatch link - #77438
+        if ( ! empty( $summary->title_mismatch ) ) {
+            $view_url = add_query_arg( 'listing_status', 'title_mismatch', $base_url );
+            $class = ($current == 'title_mismatch' ? ' class="current"' :'');
+            $views['title_mismatch'] = "<a href='" . esc_url( $view_url ) . "' {$class} title='".esc_attr__( 'Split variation listings whose title does not name their variation - use Fix Listing Title on them', 'wp-lister-for-ebay' )."'>".__( 'Title mismatch', 'wp-lister-for-ebay' )."</a>";
+            $views['title_mismatch'] .= '<span class="count">('.$summary->title_mismatch.')</span>';
+        }
+
         // unlocked link
         if ( $summary->unlocked ) {
             $sold_url = add_query_arg( 'listing_status', 'unlocked', $base_url );
@@ -1430,7 +1468,7 @@ class ListingsTable extends WP_List_Table {
         ?>
         <div class="tablenav <?php echo esc_attr( $which ); ?>">
             <div class="alignleft actions">
-                <?php $this->bulk_actions(); ?>
+                <?php $this->bulk_actions( $which ); ?>
             </div>
             <?php
                 $this->extra_tablenav( $which );

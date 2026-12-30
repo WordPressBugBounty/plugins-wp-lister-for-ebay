@@ -83,6 +83,17 @@ class WPL_API_Hooks extends WPL_Core {
 	function wplister_check_license() {
 	    if ( WPLE_IS_LITE_VERSION ) return;
 
+	    // the license was deactivated while the license server could not be reached
+	    if ( get_option( WPLE_Update_API::DEACTIVATION_PENDING ) ) {
+	        WPLEUP()->retry_pending_deactivation();
+	    }
+
+	    // a key was saved while the license server could not be reached
+	    if ( get_option( WPLE_Update_API::ACTIVATION_PENDING ) ) {
+	        WPLEUP()->retry_pending_activation();
+	        return;
+	    }
+
 	    $license_email = wple_get_license_email();
 	    $license_key    = wple_get_license_key();
 
@@ -145,6 +156,11 @@ class WPL_API_Hooks extends WPL_Core {
 	        // $account_id = WPLE_ListingQueryHelper::getAccountID( $listing_id );
 	        $listing_id = $listing->id;
 	        $account_id = $listing->account_id;
+
+	        // #74553: product set to "No automatic updates"
+	        if ( wple_listing_excluded_from_auto_updates( $listing ) ) {
+	            continue;
+	        }
 
 			// call EbayController
 			$this->initEC( $account_id );
@@ -333,6 +349,12 @@ class WPL_API_Hooks extends WPL_Core {
         foreach ( $listing_ids as $listing_id ) {
             // handle locked items
             $listing = ListingsModel::getItem( $listing_id );
+            // #74553: product set to "No automatic updates" - the listing stays marked as
+            // changed (markItemAsModified() above) and is sent when it is revised by hand
+            if ( $listing && wple_listing_excluded_from_auto_updates( $listing ) ) {
+                continue;
+            }
+
             if ( $listing && $listing['locked'] ) {
                 // locked listing must be forcefully revised because triggering this product_has_changed action means
                 // that the product has been modified in some way #49448

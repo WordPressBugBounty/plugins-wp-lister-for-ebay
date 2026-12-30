@@ -39,12 +39,14 @@ class WPLE_AccountsPage extends WPL_Page {
         if ( $this->requestAction() == 'wplister_add_oauth_account' ) {
             check_admin_referer( 'wplister_add_account' );
             $this->newOAuthAccount();
+            $this->forgetTokenFetchInAddressBar();
         }
 
         // fetch OAuth token for account (triggered from edit account page, right sidebar)
         if ( $this->requestAction() == 'wplister_fetch_ebay_oauth_token' ) {
             check_admin_referer( 'wplister_fetch_ebay_token' );
             $this->fetchOauthTokenForAccount( wple_clean($_REQUEST['account_id']) );
+            $this->forgetTokenFetchInAddressBar();
         }
 
 		// fetch token for account (triggered from edit account page, right sidebar)
@@ -285,11 +287,19 @@ class WPLE_AccountsPage extends WPL_Page {
 		$account               = new WPLE_eBayAccount( wple_clean($_POST['wplister_account_id']) );
 		$account->title        = wple_clean( wp_unslash( $_POST['wplister_title'] ) );
 		$account->site_id      = wple_clean($_POST['wplister_site_id']);
-		$account->token        = wple_clean($_POST['wplister_token']);
+		// The token field is rendered empty (the saved token never reaches the page).
+		// Empty submit = keep the saved token; the checkbox removes it; a pasted value replaces it.
+		$account->token        = WPLE_SecretFieldHelper::resolve( $account->token,
+			isset( $_POST['wplister_token'] ) ? wple_clean( wp_unslash( $_POST['wplister_token'] ) ) : null,
+			! empty( $_POST['wplister_token_remove'] ) );
 		$account->sandbox_mode = wple_clean($_POST['wplister_sandbox_mode']);
 		$account->active       = wple_clean($_POST['wplister_account_is_active']);
 		$account->paypal_email = wple_clean( wp_unslash( $_POST['wplister_paypal_email'] ) );
-		$account->oosc_mode    = wple_clean(@$_POST['wplister_oosc_mode']);
+		// Out-of-Stock Control is a read-only mirror of eBay's OutOfStockControlPreference.
+		// The <select> in views/account/account_edit_page.php is rendered disabled, so the browser
+		// never submits it - reading $_POST here wrote an empty string into oosc_mode on every save
+		// and silently turned Out-of-Stock Control off. The value is refreshed by
+		// WPLE_eBayAccount::updateUserDetails() only; keep whatever the constructor loaded.
 		$account->site_code    = EbayController::getEbaySiteCode( $account->site_id );
 		$account->update();
 
@@ -329,6 +339,15 @@ class WPLE_AccountsPage extends WPL_Page {
         $wpdb->update( $wpdb->prefix.'ebay_accounts', array( 'token' => '' ), array( 'id' => $account_id ) );
     }
 
+    // The fetch action must not stay in the address bar, or every reload of the page would ask
+    // the auth server again. Drop the action from the URL (and turn a POST result into a plain GET entry) so a reload
+    // only shows the accounts page. EbayController::getOAuthRefreshToken() caps the attempts on top of this.
+    protected function forgetTokenFetchInAddressBar() {
+        echo '<script type="text/javascript">(function(){try{if(!window.history||!history.replaceState||!window.URL)return;'
+            .'var u=new URL(window.location.href);["action","action2","account_id","_wpnonce"].forEach(function(k){u.searchParams.delete(k);});'
+            .'history.replaceState(null,"",u.toString());}catch(e){}})();</script>';
+    }
+
     protected function fetchOAuthTokenForAccount( $account_id ) {
 
         // clear out the existing account token before proceeding. Otherwise, the existing token will be included in the request
@@ -361,6 +380,11 @@ class WPLE_AccountsPage extends WPL_Page {
 
                 // update token expiry date (and other details)
                 $this->updateAccount($account_id);
+
+                // reconnected: the dead-token flag and its admin notice go away
+                WPLE_TokenHealth::clear( $account_id, 'account reconnected' );
+                // ...and the scope-check result of the old grant (the new one is full by date)
+                WPLE_ScopeHealth::clear( $account_id );
 
                 // update legacy option
                 update_option('wplister_ebay_token_is_invalid', false);

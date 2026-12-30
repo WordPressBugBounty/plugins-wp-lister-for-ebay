@@ -49,9 +49,17 @@
 				<?php echo $wpl_resultsHtml ?>
 			</p>
 			<p style="padding-left:1em">
-				<?php if ( $wpl_results->successEbay_1 && $wpl_results->successWordPress && $wpl_results->successWplabApi ) : ?>
-					Everthing seems to be all right.
-				<?php elseif ( ! $wpl_results->successEbay_1 && $wpl_results->successWordPress && $wpl_results->successWplabApi ) : ?>
+				<?php
+				// successEbay_1 used to hold the result of a GeteBayOfficialTime probe, which was
+				// removed in 7f70ce65c when that call was deprecated - but this summary kept reading
+				// the flag. An unset property is always falsy, so the "contact your hosting provider"
+				// branch below fired on every single run, including runs where api.ebay.com answered
+				// three lines further up. Read the flags that are actually written instead.
+				$ebayConnected = ( isset($wpl_results->successEbay_curl) && $wpl_results->successEbay_curl ) ||
+				                 ( isset($wpl_results->successEbay_2)    && $wpl_results->successEbay_2 );
+				if ( $ebayConnected && $wpl_results->successWordPress && $wpl_results->successWplabApi ) : ?>
+					Everything seems to be all right.
+				<?php elseif ( ! $ebayConnected && $wpl_results->successWordPress && $wpl_results->successWplabApi ) : ?>
 					Your server allows connections to wordpress.org and other sites, but not to api.ebay.com.<br>
 					Please contact your hosting provider in order to solve this problem.
 				<?php else : ?>
@@ -117,7 +125,7 @@
 					echo "<br>";
 					echo "OK, this script ran $sec seconds.<br>";
 					if ( $sec == $max_execution_time )
-						echo "Everthing seems to be all right.<br>";
+						echo "Everything seems to be all right.<br>";
 				?>
 			</p>
 		</div>
@@ -309,7 +317,7 @@
 								<?php wp_nonce_field( 'e2e_tools_page' ); ?>
 								<input type="hidden" name="action" value="check_ebay_time_offset" />
 								<input type="submit" value="<?php echo __( 'Check eBay time offset', 'wp-lister-for-ebay' ); ?>" name="submit" class="button button-primary">
-								<p><?php echo __( 'Check eBay time to server time offset', 'wp-lister-for-ebay' ); ?></p>
+								<p><?php echo __( 'Compare this server\'s clock against an NTP server and against eBay\'s own clock. Also shows whether eBay answers at all.', 'wp-lister-for-ebay' ); ?></p>
 						</form>
 						<br style="clear:both;"/>
 
@@ -364,54 +372,6 @@
 				</div> <!-- postbox -->
 
 
-				<div class="postbox dev_box" id="TestNotificationPreferencesBox" style="display:none;">
-					<h3 class="hndle"><span><?php echo __( 'Experimental Options', 'wp-lister-for-ebay' ); ?></span></h3>
-					<div class="inside">
-
-						<form method="post" action="<?php echo $wpl_form_action; ?>">
-								<?php wp_nonce_field( 'e2e_tools_page' ); ?>
-								<input type="hidden" name="action" value="GetNotificationPreferences" />
-								<input type="submit" value="Get Notification Preferences" name="submit" class="button button-primary">
-								<p>Check notification preferences</p>
-						</form>
-						<br style="clear:both;"/>
-
-						<form method="post" action="<?php echo $wpl_form_action; ?>">
-								<?php wp_nonce_field( 'e2e_tools_page' ); ?>
-								<input type="hidden" name="action" value="EnableUserNotificationPreferences" />
-								<input type="submit" value="Enable Notifications for User" name="submit" class="button button-primary">
-								<p>Enable notifications for default account</p>
-						</form>
-						<br style="clear:both;"/>
-
-						<form method="post" action="<?php echo $wpl_form_action; ?>">
-								<?php wp_nonce_field( 'e2e_tools_page' ); ?>
-								<input type="hidden" name="action" value="DisableUserNotificationPreferences" />
-								<input type="submit" value="Disable Notifications for User" name="submit" class="button button-primary">
-								<p>Disable notifications for default account</p>
-						</form>
-						<br style="clear:both;"/>
-
-						<?php if ( get_option('wplister_log_level') > 1 ): ?>
-						<form method="post" action="<?php echo $wpl_form_action; ?>">
-								<?php wp_nonce_field( 'e2e_tools_page' ); ?>
-								<input type="hidden" name="action" value="ResetNotificationPreferences" />
-								<input type="submit" value="Reset Notification Preferences" name="submit" class="button button-primary">
-								<p>Reset notification preferences for application</p>
-						</form>
-						<br style="clear:both;"/>
-
-						<form method="post" action="<?php echo $wpl_form_action; ?>">
-								<?php wp_nonce_field( 'e2e_tools_page' ); ?>
-								<input type="hidden" name="action" value="GetNotificationsUsage" />
-								<input type="submit" value="Check Notifications Usage" name="submit" class="button button-primary">
-								<p>Get notifications usage (last 48h)</p>
-						</form>
-						<br style="clear:both;"/>
-						<?php endif; ?>
-
-					</div>
-				</div> <!-- postbox -->
 
 			</div>
 		</div>
@@ -438,17 +398,9 @@
 		<br style="clear:both;"/>
 
 		<?php
-			// test for command line app
-			echo "cURL command line version:<br><pre>";
-			// The backtick operator is an alias of shell_exec(), so it is a fatal error
-			// on hosts that list shell_exec in disable_functions - which took down this
-			// whole page. Note it does not match a grep for "shell_exec". #77797
-			if ( function_exists('shell_exec') ) {
-				echo esc_html( (string) shell_exec('curl --version 2>&1') );
-			} else {
-				echo esc_html__( 'shell_exec() is disabled on this server, so the command line version of cURL cannot be detected. This does not affect WP-Lister, which only uses the PHP cURL extension.', 'wp-lister-for-ebay' );
-			}
-			echo "</pre>";
+			// The command line cURL version check was removed on purpose: WP-Lister only uses the
+			// PHP cURL extension shown above, and running a shell command from this file made
+			// server malware scanners quarantine it after 3.8.16 (#77882, #73896). Don't re-add it.
 		?>
 		<br style="clear:both;"/>
 

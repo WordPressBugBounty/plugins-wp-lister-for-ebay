@@ -56,8 +56,17 @@ require_once 'EbatNs_ResponseParser.php';
 
 require_once 'EbatNs_DataConverter.php';
 
+// ***** BEGIN EBATNS PATCH *****
+// Transport timeouts. These have to stay below whatever the hosting stack lets a
+// request live, see EbatNs_Client::getHttpTimeout(). Raise them per site with the
+// filters wple_request_timeout / wple_connect_timeout, not by editing this file.
+if ( ! defined( 'WPLE_DEFAULT_HTTP_TIMEOUT' ) )    define( 'WPLE_DEFAULT_HTTP_TIMEOUT', 60 );
+if ( ! defined( 'WPLE_UPLOAD_HTTP_TIMEOUT' ) )     define( 'WPLE_UPLOAD_HTTP_TIMEOUT', 120 );
+if ( ! defined( 'WPLE_DEFAULT_CONNECT_TIMEOUT' ) ) define( 'WPLE_DEFAULT_CONNECT_TIMEOUT', 15 );
+// ***** END EBATNS PATCH *****
+
 class EbatNs_Client
-{ 
+{
 	// endpoint for call
 	protected $_ep;
 	/* @var EbatNs_Session */
@@ -160,7 +169,7 @@ class EbatNs_Client
     		if ( !$responseRaw )
     		{
     			$currentResult = new EbatNs_ResponseError();
-    			$currentResult->raise( 'curl_error ' . curl_errno( $ch ) . ' ' . curl_error( $ch ), 80000 + 1, EBAT_SEVERITY_ERROR );
+    			$currentResult->raise( 'curl_error ' . curl_errno( $ch ) . ' ' . $this->getCurlErrorText( $ch ), 80000 + 1, EBAT_SEVERITY_ERROR );
     			$this->responseData[$id] = $currentResult; 
     		} 
     		else
@@ -220,10 +229,14 @@ class EbatNs_Client
 			$this->_dataConverter = new $converter();
 		$this->_parser = null;
 		
+		// ***** BEGIN EBATNS PATCH *****
+		// Default was 300 s - longer than most hosting stacks let a request live.
+		// See getHttpTimeout() below for why that produced silent failures.
 		$timeout = $session->getRequestTimeout();
 		if (!$timeout)
-			$timeout = 300;
-		$httpCompress = $session->getUseHttpCompression();	
+			$timeout = WPLE_DEFAULT_HTTP_TIMEOUT;
+		// ***** END EBATNS PATCH *****
+		$httpCompress = $session->getUseHttpCompression();
 		
 		$this->setTransportOptions(
 				array(
@@ -286,12 +299,78 @@ class EbatNs_Client
 		$this->_logger = $logger;
 	}
 	
-	// HTTP_TIMEOUT: default 300 s
+	// HTTP_TIMEOUT: default 60 s (WPLE_DEFAULT_HTTP_TIMEOUT)
 	// HTTP_COMPRESS: default true
 	function setTransportOptions($options)
 	{
 		$this->_transportOptions = array_merge($this->_transportOptions, $options);
 	}
+
+	// ***** BEGIN EBATNS PATCH *****
+	// The transport timeout has to stay below whatever the hosting stack allows a
+	// request to live (php-fpm request_terminate_timeout, LiteSpeed LSAPI, mod_fcgid,
+	// proxy read timeouts). If the stack kills the process first, the curl_error
+	// branch in sendMessage() never runs and the call leaves nothing behind but an
+	// empty row in the eBay log - request written, response and status blank (#77127).
+	//
+	// PHP's own max_execution_time is NOT a safety net here: on Linux it is measured
+	// as CPU time (ITIMER_PROF), so it does not tick while the process blocks inside
+	// curl_exec(). Measured on PHP 8.1: limit 5 s, curl timeout 20 s -> the script
+	// survives the full 20 s and gets the curl error. The old default of 300 s could
+	// therefore only ever be undercut by the stack, never by PHP.
+	//
+	// Sites that really do have long-running calls can raise this again:
+	//   add_filter( 'wple_request_timeout', function( $t, $is_upload ) { return 180; }, 10, 2 );
+	function getHttpTimeout( $is_upload = false )
+	{
+		$timeout = isset( $this->_transportOptions['HTTP_TIMEOUT'] ) ? (int) $this->_transportOptions['HTTP_TIMEOUT'] : 0;
+		if ( $timeout <= 0 )
+			$timeout = WPLE_DEFAULT_HTTP_TIMEOUT;
+
+		// image uploads carry the payload, so they get more room than an API call
+		if ( $is_upload && $timeout < WPLE_UPLOAD_HTTP_TIMEOUT )
+			$timeout = WPLE_UPLOAD_HTTP_TIMEOUT;
+
+		$timeout = (int) apply_filters( 'wple_request_timeout', $timeout, $is_upload, $this->_ep );
+
+		return $timeout > 0 ? $timeout : WPLE_DEFAULT_HTTP_TIMEOUT;
+	}
+
+	// libcurl defaults CURLOPT_CONNECTTIMEOUT to 300 s as well - same problem, so a
+	// connect that hangs also has to fail while PHP is still alive to log it.
+	function getConnectTimeout()
+	{
+		$timeout = (int) apply_filters( 'wple_connect_timeout', WPLE_DEFAULT_CONNECT_TIMEOUT, $this->_ep );
+
+		return $timeout > 0 ? $timeout : WPLE_DEFAULT_CONNECT_TIMEOUT;
+	}
+
+	// These requests carry the seller's eBay token, so the server certificate has to be
+	// verified (was off). Uses the CA bundle WordPress ships, like wp_remote_get() does, so an
+	// outdated bundle on the server does not matter. The filter is an escape hatch for broken hosts.
+	function setTlsOptions( $ch )
+	{
+		$verify = (bool) apply_filters( 'wple_ebay_api_sslverify', true, $this->_ep );
+
+		curl_setopt( $ch, CURLOPT_SSL_VERIFYPEER, $verify );
+		curl_setopt( $ch, CURLOPT_SSL_VERIFYHOST, $verify ? 2 : 0 );
+
+		if ( $verify && defined( 'ABSPATH' ) && defined( 'WPINC' ) && is_readable( ABSPATH . WPINC . '/certificates/ca-bundle.crt' ) )
+			curl_setopt( $ch, CURLOPT_CAINFO, ABSPATH . WPINC . '/certificates/ca-bundle.crt' );
+	}
+
+	// cURL's error text, plus what to do about it when the certificate was the problem
+	function getCurlErrorText( $ch )
+	{
+		$text = curl_error( $ch );
+
+		// 51 + 60: certificate not accepted, 77: CA bundle not readable
+		if ( in_array( curl_errno( $ch ), array( 51, 60, 77 ) ) )
+			$text .= ' - The certificate of ' . parse_url( $this->_ep, PHP_URL_HOST ) . ' could not be verified, so nothing was sent. Please ask your hosting provider to check the server date and any proxy or firewall that intercepts HTTPS connections.';
+
+		return $text;
+	}
+	// ***** END EBATNS PATCH *****
 	
 	// LOG_TIMEPOINTS: true/false
 	// LOG_API_USAGE: true/false
@@ -652,9 +731,9 @@ class EbatNs_Client
 		$this->log( $this->_ep, 'RequestUrl' );
 		$this->logXml( $message, 'Request' );
 		
-		$timeout = $this->_transportOptions['HTTP_TIMEOUT'];
-		if (!$timeout || $timeout <= 0)
-			$timeout = 300;
+		// ***** BEGIN EBATNS PATCH *****
+		$timeout = $this->getHttpTimeout();
+		// ***** END EBATNS PATCH *****
 		
 		$soapaction = 'dummy';
 		
@@ -682,10 +761,13 @@ class EbatNs_Client
 		// ***** END EBATNS PATCH *****
 		$wple_useragent = WPLE_IS_LITE_VERSION ? 'wplelite/'. WPLE_PLUGIN_VERSION : 'wple/' . WPLE_PLUGIN_VERSION;
 		
-		curl_setopt( $ch, CURLOPT_SSL_VERIFYPEER, false);
+		$this->setTlsOptions( $ch );
 		curl_setopt( $ch, CURLOPT_HTTPHEADER, $reqHeaders );
 		curl_setopt( $ch, CURLOPT_USERAGENT, 'ebatns/1.1' . ';'. $wple_useragent . ';wc/' . WC_VERSION . ';wp/' . get_bloginfo( 'version' ) . ';php/' . phpversion() );
 		curl_setopt( $ch, CURLOPT_TIMEOUT, $timeout );
+		// ***** BEGIN EBATNS PATCH *****
+		curl_setopt( $ch, CURLOPT_CONNECTTIMEOUT, $this->getConnectTimeout() );
+		// ***** END EBATNS PATCH *****
 		curl_setopt( $ch, CURLOPT_POSTFIELDS, $message );
 		curl_setopt( $ch, CURLOPT_URL, $this->_ep );
 		curl_setopt( $ch, CURLOPT_POST, 1 );
@@ -743,14 +825,19 @@ class EbatNs_Client
 		
 		$responseRaw = curl_exec( $ch );
 		
-		if ( !$responseRaw )
+		// ***** BEGIN EBATNS PATCH *****
+		// Was: if ( !$responseRaw ). A transport failure is === false; an empty string is a
+		// reply that arrived and was empty. Those are different faults and must not share a
+		// branch, or an empty reply is logged as a cURL error with no error text. See #77127.
+		if ( $responseRaw === false )
+		// ***** END EBATNS PATCH *****
 		{
 			$this->_currentResult = new EbatNs_ResponseError();
-			$this->_currentResult->raise( 'curl_error ' . curl_errno( $ch ) . ' ' . curl_error( $ch ), 80000 + 1, EBAT_SEVERITY_ERROR );
+			$this->_currentResult->raise( 'curl_error ' . curl_errno( $ch ) . ' ' . $this->getCurlErrorText( $ch ), 80000 + 1, EBAT_SEVERITY_ERROR );
 	        // ***** BEGIN EBATNS PATCH *****
        		$cURLresponse_info = curl_getinfo($ch);
-            $this->log( curl_error( $ch ) . ' - ref: sendMessage() - '.print_r( $cURLresponse_info, 1 ), 'curl_error' );
-			WPLE()->logger->error( curl_error( $ch ) . ' - ref: sendMessage() - '.print_r( $cURLresponse_info, 1 ) );
+            $this->log( $this->getCurlErrorText( $ch ) . ' - ref: sendMessage() - '.print_r( $cURLresponse_info, 1 ), 'curl_error' );
+			WPLE()->logger->error( $this->getCurlErrorText( $ch ) . ' - ref: sendMessage() - '.print_r( $cURLresponse_info, 1 ) );
 
 	        // ***** END EBATNS PATCH *****
 			curl_close( $ch );
@@ -781,7 +868,18 @@ class EbatNs_Client
 			if ($responseBody)
 				$this->logXml( $responseBody, 'Response' );
 			else
+			{
+				// ***** BEGIN EBATNS PATCH *****
+				// curl returned cleanly but there is no usable body: headers only, or a body
+				// that is falsy in PHP ("" or "0"). This used to leave _currentResult at null,
+				// so call() handed the caller a bare null instead of an error object - fast,
+				// silent, and with a blank log row. See #77127.
 				$this->logXml( $responseRaw, 'ResponseRaw' );
+				$this->_currentResult = new EbatNs_ResponseError();
+				$this->_currentResult->raise( 'empty_response - eBay returned no usable response body (' . strlen( $responseRaw ) . ' bytes raw) - ref: ' . __FUNCTION__ . '()', 80000 + 2, EBAT_SEVERITY_ERROR );
+				WPLE()->logger->error( 'Empty response body from ' . $this->_ep . ' - ' . strlen( $responseRaw ) . ' bytes raw - ref: ' . __FUNCTION__ . '()' );
+				// ***** END EBATNS PATCH *****
+			}
 		} 
 		
 		return $responseBody;
@@ -870,9 +968,9 @@ class EbatNs_Client
 		$this->log( $this->_ep, 'RequestUrl' );
 		$this->logXml( $message, 'Request' );
 		
-		$timeout = $this->_transportOptions['HTTP_TIMEOUT'];
-		if (!$timeout || $timeout <= 0)
-			$timeout = 300;
+		// ***** BEGIN EBATNS PATCH *****
+		$timeout = $this->getHttpTimeout();
+		// ***** END EBATNS PATCH *****
 		
 		// if we have a special HttpTransport-class defined use it !
 		if (class_exists('EbatNs_HttpTransport'))
@@ -905,6 +1003,9 @@ class EbatNs_Client
 		curl_setopt( $ch, CURLOPT_HTTPHEADER, $reqHeaders );
 		curl_setopt( $ch, CURLOPT_USERAGENT, 'ebatns;shapi;1.0' );
 		curl_setopt( $ch, CURLOPT_TIMEOUT, $timeout );
+		// ***** BEGIN EBATNS PATCH *****
+		curl_setopt( $ch, CURLOPT_CONNECTTIMEOUT, $this->getConnectTimeout() );
+		// ***** END EBATNS PATCH *****
 		
 		curl_setopt( $ch, CURLOPT_POST, 1 );
 		curl_setopt( $ch, CURLOPT_POSTFIELDS, $message );
@@ -931,12 +1032,17 @@ class EbatNs_Client
 		
 		$responseRaw = curl_exec( $ch );
 		
-		if ( !$responseRaw )
+		// ***** BEGIN EBATNS PATCH *****
+		// Was: if ( !$responseRaw ). A transport failure is === false; an empty string is a
+		// reply that arrived and was empty. Those are different faults and must not share a
+		// branch, or an empty reply is logged as a cURL error with no error text. See #77127.
+		if ( $responseRaw === false )
+		// ***** END EBATNS PATCH *****
 		{
 			$this->_currentResult = new EbatNs_ResponseError();
-			$this->_currentResult->raise( 'curl_error ' . curl_errno( $ch ) . ' ' . curl_error( $ch ), 80000 + 1, EBAT_SEVERITY_ERROR );
+			$this->_currentResult->raise( 'curl_error ' . curl_errno( $ch ) . ' ' . $this->getCurlErrorText( $ch ), 80000 + 1, EBAT_SEVERITY_ERROR );
 	        // ***** BEGIN EBATNS PATCH *****
-            $this->log( curl_error( $ch ) . ' - ref: sendMessageShoppingApiStyle()', 'curl_error' );
+            $this->log( $this->getCurlErrorText( $ch ) . ' - ref: sendMessageShoppingApiStyle()', 'curl_error' );
 	        // ***** END EBATNS PATCH *****
 			curl_close( $ch );
 			
@@ -966,7 +1072,18 @@ class EbatNs_Client
 			if ($responseBody)
 				$this->logXml( $responseBody, 'Response' );
 			else
+			{
+				// ***** BEGIN EBATNS PATCH *****
+				// curl returned cleanly but there is no usable body: headers only, or a body
+				// that is falsy in PHP ("" or "0"). This used to leave _currentResult at null,
+				// so call() handed the caller a bare null instead of an error object - fast,
+				// silent, and with a blank log row. See #77127.
 				$this->logXml( $responseRaw, 'ResponseRaw' );
+				$this->_currentResult = new EbatNs_ResponseError();
+				$this->_currentResult->raise( 'empty_response - eBay returned no usable response body (' . strlen( $responseRaw ) . ' bytes raw) - ref: ' . __FUNCTION__ . '()', 80000 + 2, EBAT_SEVERITY_ERROR );
+				WPLE()->logger->error( 'Empty response body from ' . $this->_ep . ' - ' . strlen( $responseRaw ) . ' bytes raw - ref: ' . __FUNCTION__ . '()' );
+				// ***** END EBATNS PATCH *****
+			}
 		} 
 		
 		return $responseBody;
@@ -1014,9 +1131,13 @@ class EbatNs_Client
 		$request->RequesterCredentials = $reqCred;
 		
 		// we support only Sandbox and Production here !
+		// Both arms are the XML API gateway (/ws/api.dll) on purpose: callXmlStyle()
+		// sends a plain XML Trading request via sendMessageXmlStyle(), not a SOAP
+		// envelope. The SOAP gateway (/wsapi) answers that with error 90002
+		// "soap-fault: XML Parse error" - see #77766. The SOAP path keeps /wsapi
+		// in EbatNs_Session::setAppMode(); do not "unify" the two.
 		if ($this->_session->getAppMode() == 1)
-			//$ep = "https://api.sandbox.ebay.com/ws/api.dll";
-			$ep = "https://api.sandbox.ebay.com/wsapi";
+			$ep = "https://api.sandbox.ebay.com/ws/api.dll";
 		else
 			$ep = 'https://api.ebay.com/ws/api.dll';
 		
@@ -1075,9 +1196,9 @@ class EbatNs_Client
 		$this->log( $this->_ep, 'RequestUrl' );
 		$this->logXml( $message, 'Request' );
 		
-		$timeout = $this->_transportOptions['HTTP_TIMEOUT'];
-		if (!$timeout || $timeout <= 0)
-			$timeout = 300;
+		// ***** BEGIN EBATNS PATCH *****
+		$timeout = $this->getHttpTimeout( $multiPartImageData !== null );
+		// ***** END EBATNS PATCH *****
 		
 		$ch = curl_init();
 		
@@ -1128,12 +1249,14 @@ class EbatNs_Client
 
 		curl_setopt( $ch, CURLOPT_URL, $this->_ep );
 		
-		curl_setopt( $ch, CURLOPT_SSL_VERIFYPEER, 0);
-		curl_setopt( $ch, CURLOPT_SSL_VERIFYHOST, 0);
+		$this->setTlsOptions( $ch );
 		
 		curl_setopt( $ch, CURLOPT_HTTPHEADER, $reqHeaders );
 		curl_setopt( $ch, CURLOPT_USERAGENT, 'ebatns;xmlstyle;1.0' );
 		curl_setopt( $ch, CURLOPT_TIMEOUT, $timeout );
+		// ***** BEGIN EBATNS PATCH *****
+		curl_setopt( $ch, CURLOPT_CONNECTTIMEOUT, $this->getConnectTimeout() );
+		// ***** END EBATNS PATCH *****
 		
 		curl_setopt( $ch, CURLOPT_POST, 1 );
 		curl_setopt( $ch, CURLOPT_POSTFIELDS, $message );
@@ -1160,14 +1283,19 @@ class EbatNs_Client
 		
 		$responseRaw = curl_exec( $ch );
 		
-		if ( !$responseRaw )
+		// ***** BEGIN EBATNS PATCH *****
+		// Was: if ( !$responseRaw ). A transport failure is === false; an empty string is a
+		// reply that arrived and was empty. Those are different faults and must not share a
+		// branch, or an empty reply is logged as a cURL error with no error text. See #77127.
+		if ( $responseRaw === false )
+		// ***** END EBATNS PATCH *****
 		{
 			$this->_currentResult = new EbatNs_ResponseError();
-			$this->_currentResult->raise( 'curl_error ' . curl_errno( $ch ) . ' ' . curl_error( $ch ), 80000 + 1, EBAT_SEVERITY_ERROR );
+			$this->_currentResult->raise( 'curl_error ' . curl_errno( $ch ) . ' ' . $this->getCurlErrorText( $ch ), 80000 + 1, EBAT_SEVERITY_ERROR );
 	        // ***** BEGIN EBATNS PATCH *****
-            $this->log( curl_error( $ch ) . ' - ref: sendMessageXmlStyle()', 'curl_error' );
+            $this->log( $this->getCurlErrorText( $ch ) . ' - ref: sendMessageXmlStyle()', 'curl_error' );
 			if ( $multiPartImageData !== null )
-				wple_show_message( 'There was a problem uploading your image to eBay. cURL error: '.curl_error( $ch ), 'error' );
+				wple_show_message( 'There was a problem uploading your image to eBay. cURL error: '.$this->getCurlErrorText( $ch ), 'error' );
 	        // ***** END EBATNS PATCH *****
 			curl_close( $ch );
 			
@@ -1212,7 +1340,18 @@ class EbatNs_Client
 			if ($responseBody)
 				$this->logXml( $responseBody, 'Response' );
 			else
+			{
+				// ***** BEGIN EBATNS PATCH *****
+				// curl returned cleanly but there is no usable body: headers only, or a body
+				// that is falsy in PHP ("" or "0"). This used to leave _currentResult at null,
+				// so call() handed the caller a bare null instead of an error object - fast,
+				// silent, and with a blank log row. See #77127.
 				$this->logXml( $responseRaw, 'ResponseRaw' );
+				$this->_currentResult = new EbatNs_ResponseError();
+				$this->_currentResult->raise( 'empty_response - eBay returned no usable response body (' . strlen( $responseRaw ) . ' bytes raw) - ref: ' . __FUNCTION__ . '()', 80000 + 2, EBAT_SEVERITY_ERROR );
+				WPLE()->logger->error( 'Empty response body from ' . $this->_ep . ' - ' . strlen( $responseRaw ) . ' bytes raw - ref: ' . __FUNCTION__ . '()' );
+				// ***** END EBATNS PATCH *****
+			}
 		} 
 		
 		return $responseBody;

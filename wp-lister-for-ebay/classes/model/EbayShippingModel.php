@@ -10,7 +10,7 @@
 
 // require_once 'EbatNs_ServiceProxy.php';
 
-// require_once 'GeteBayDetailsRequestType.php';
+// require_once 'GeteBayDetailsRequestType.php';  (fallback only - see EbaySiteDetailsModel)
 // require_once 'ShippingServiceDetailsType.php';	
 // require_once 'ShippingLocationDetailsType.php';	
 // require_once 'CountryDetailsType.php';	
@@ -33,42 +33,73 @@ class EbayShippingModel extends WPL_Model {
 	}
 	
 
-	function downloadShippingDetails( $session, $site_id )
-	{
-	    // Skip AU marketplace because the response from the API is broken
-        //if ( $site_id == 15 ) {
-        //    return;
-        //}
+	/*
+	 * Site details ("Refresh details").
+	 *
+	 * GeteBayDetails is deprecated and decommissioned by eBay on 2027-06-30. Every download
+	 * below asks the Sell Metadata API first (EbaySiteDetailsModel), falls back to
+	 * GeteBayDetails while eBay still serves it, and - the rule that matters - writes
+	 * NOTHING when neither produced data. The old code deleted the shipping table before the
+	 * call and serialized an undefined array on failure, so an error or a 410 emptied the
+	 * customer's data (same pattern as GetCategories in August 2026, #74289).
+	 */
 
-		// eBay motors (100) uses shipping services from ebay.com (1)
-		if ( $session->getSiteId() == 100 ) {
-	        $session->setSiteId( 1 );
-		}
-
-		$this->initServiceProxy($session);
-		$this->site_id = $site_id;
-		
-		$this->_cs->setHandler('ShippingServiceDetailsType', array(& $this, 'storeShippingDetail'));
-		
-		// truncate the db
-		global $wpdb;
-		$wpdb->query( $wpdb->prepare("DELETE FROM {$this->tablename} WHERE site_id = %s ", $site_id ) );
-		
-		// download the shipping data 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'ShippingServiceDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
-				
+	protected function siteDetails( $session, $site_id ) {
+		return new EbaySiteDetailsModel( $session->wple_account_id, $site_id );
 	}
 
-	function storeShippingDetail( $type, $Detail )
+	protected function detailsFailed( $site_id, $detail, $rest, $trading_error = '' ) {
+		$why = array_filter( array( $rest->last_error ? 'Metadata API: ' . $rest->last_error : '', $trading_error ) );
+		EbaySiteDetailsModel::recordFailure( $site_id, $detail, implode( '; ', $why ) );
+		return false;
+	}
+
+	function downloadShippingDetails( $session, $site_id )
 	{
 		global $wpdb;
 
+		$stored = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$this->tablename} WHERE site_id = %s", $site_id ), ARRAY_A ) as $row ) {
+			$stored[ $row['service_name'] ] = $row;
+		}
+
+		$rest = $this->siteDetails( $session, $site_id );
+		$rows = $rest->getShippingServices( $stored );
+
+		if ( empty( $rows ) ) {
+			// eBay motors (100) uses shipping services from ebay.com (1)
+			if ( $session->getSiteId() == 100 ) {
+				$session->setSiteId( 1 );
+			}
+			$this->_shipping_rows = array();
+			$res = $this->fetchEbayDetailsFromTrading( $session, 'ShippingServiceDetails', 'ShippingServiceDetailsType', array( $this, 'storeShippingDetail' ) );
+			$rows = $res ? $this->_shipping_rows : array();
+		}
+
+		if ( empty( $rows ) ) {
+			return $this->detailsFailed( $site_id, 'ShippingServiceDetails', $rest, $this->trading_details_error );
+		}
+
+		// only now - with the new list in hand - replace the stored services
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$this->tablename} WHERE site_id = %s ", $site_id ) );
+		foreach ( $rows as $data ) {
+			$data['site_id'] = $site_id;
+			$wpdb->insert( $this->tablename, $data );
+		}
+		WPLE()->logger->info( 'stored ' . count( $rows ) . ' shipping services for site ' . $site_id );
+
+		EbaySiteDetailsModel::clearFailure( $site_id, 'ShippingServiceDetails' );
+		return true;
+	}
+
+	public $_shipping_rows = array();
+
+	// GeteBayDetails handler - collects the rows, downloadShippingDetails() writes them
+	function storeShippingDetail( $type, $Detail )
+	{
 		//#type $Detail ShippingServiceDetailsType
+		$data = array();
 		$data['service_id'] = $Detail->ShippingServiceID;
-		$data['site_id']    = $this->site_id;
 
 		#$data['carrier'] = $Detail->ShippingCarrier[0];
 		if ( is_array( $Detail->ShippingCarrier ) )
@@ -86,15 +117,14 @@ class EbayShippingModel extends WPL_Model {
 		$data['WeightRequired']      = $Detail->WeightRequired ? 1 : 0;
 
 		// ShippingServices can have multiple ServiceTypes
-		foreach ($Detail->ServiceType as $ServiceType) {
+		foreach ( (array) $Detail->ServiceType as $ServiceType) {
 			if ( $ServiceType == 'Flat') 		$data['isFlat'] = 1;
 			if ( $ServiceType == 'Calculated') 	$data['isCalculated'] = 1;
 		}
 		
-		// only save valid shipping services to db
+		// only keep valid shipping services
 		if ( $Detail->ValidForSellingFlow == 1) {
-			$wpdb->insert($this->tablename, $data);
-			WPLE()->logger->info('inserted shipping service '.$Detail->ShippingService);
+			$this->_shipping_rows[] = $data;
 		}
 					
 		return true;
@@ -102,17 +132,19 @@ class EbayShippingModel extends WPL_Model {
 
 	function downloadShippingLocations($session, $site_id )
 	{
-		$this->initServiceProxy($session);
-		
-		// download the shipping locations 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'ShippingLocationDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
+		$rest      = $this->siteDetails( $session, $site_id );
+		$locations = $rest->getShippingLocations();
 
-		// save $locations as serialized array
-		foreach ($res->ShippingLocationDetails as $Location) {
-			$locations[$Location->ShippingLocation] = $Location->Description;
+		if ( empty( $locations ) && ( $res = $this->fetchEbayDetailsFromTrading( $session, 'ShippingLocationDetails' ) ) ) {
+			$locations = array();
+			foreach ( (array) $res->ShippingLocationDetails as $Location ) {
+				if ( ! is_object( $Location ) ) continue;
+				$locations[ $Location->ShippingLocation ] = $Location->Description;
+			}
+		}
+
+		if ( empty( $locations ) ) {
+			return $this->detailsFailed( $site_id, 'ShippingLocationDetails', $rest, $this->trading_details_error );
 		}
 
 		// update site property
@@ -122,22 +154,26 @@ class EbayShippingModel extends WPL_Model {
 
 		// update legacy option
 		update_option( 'wplister_ShippingLocationDetails', serialize($locations) );
-		
+
+		EbaySiteDetailsModel::clearFailure( $site_id, 'ShippingLocationDetails' );
+		return true;
 	}
 
 	function downloadExcludeShippingLocations($session, $site_id )
 	{
-		$this->initServiceProxy($session);
-		
-		// download the list of exludeable shipping locations 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'ExcludeShippingLocationDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
+		$rest      = $this->siteDetails( $session, $site_id );
+		$locations = $rest->getExcludeShippingLocations();
 
-		// save $locations as serialized array
-		foreach ($res->ExcludeShippingLocationDetails as $Location) {
-			$locations[$Location->Location] = $Location->Description;
+		if ( empty( $locations ) && ( $res = $this->fetchEbayDetailsFromTrading( $session, 'ExcludeShippingLocationDetails' ) ) ) {
+			$locations = array();
+			foreach ( (array) $res->ExcludeShippingLocationDetails as $Location ) {
+				if ( ! is_object( $Location ) ) continue;
+				$locations[ $Location->Location ] = $Location->Description;
+			}
+		}
+
+		if ( empty( $locations ) ) {
+			return $this->detailsFailed( $site_id, 'ExcludeShippingLocationDetails', $rest, $this->trading_details_error );
 		}
 
 		// update site property
@@ -147,32 +183,55 @@ class EbayShippingModel extends WPL_Model {
 
 		// update legacy option
 		update_option( 'wplister_ExcludeShippingLocationDetails', serialize($locations), false );
-		
+
+		EbaySiteDetailsModel::clearFailure( $site_id, 'ExcludeShippingLocationDetails' );
+		return true;
 	}
 
+	// CountryDetails has no Metadata replacement (eBay: use ISO 3166 codes). GeteBayDetails is
+	// used while it exists; after that the stored list is kept, and an empty one is seeded
+	// from WooCommerce's ISO 3166 country list.
 	function downloadCountryDetails($session, $site_id )
 	{
-		$this->initServiceProxy($session);
-		
-		// download the shipping locations 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'CountryDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
+		$countries = array();
+		if ( $res = $this->fetchEbayDetailsFromTrading( $session, 'CountryDetails' ) ) {
+			foreach ( (array) $res->CountryDetails as $Country ) {
+				if ( ! is_object( $Country ) ) continue;
+				$countries[ $Country->Country ] = $Country->Description;
+			}
+		}
 
-		// save $countries as serialized array
-		foreach ($res->CountryDetails as $Country) {
-			$countries[$Country->Country] = $Country->Description;
+		$Site = new WPLE_eBaySite( $site_id );
+
+		if ( empty( $countries ) ) {
+			$stored = maybe_unserialize( $Site->CountryDetails );
+			if ( ! empty( $stored ) ) {
+				// nothing to replace it with - keep it; only an actual eBay error is worth a notice
+				if ( EbaySiteDetailsModel::tradingAvailable() ) {
+					EbaySiteDetailsModel::recordFailure( $site_id, 'CountryDetails', $this->trading_details_error ? $this->trading_details_error : 'eBay returned no countries' );
+				} else {
+					EbaySiteDetailsModel::clearFailure( $site_id, 'CountryDetails' );
+				}
+				return false;
+			}
+			if ( function_exists( 'WC' ) && WC() && isset( WC()->countries ) ) {
+				$countries = WC()->countries->get_countries();
+			}
+			if ( empty( $countries ) ) {
+				EbaySiteDetailsModel::recordFailure( $site_id, 'CountryDetails', $this->trading_details_error );
+				return false;
+			}
 		}
 
 		// update site property
-		$Site = new WPLE_eBaySite( $site_id );
 		$Site->CountryDetails = serialize( $countries );
 		$Site->update();
 
 		// update legacy option
 		update_option( 'wplister_CountryDetails', serialize($countries), false );
-		
+
+		EbaySiteDetailsModel::clearFailure( $site_id, 'CountryDetails' );
+		return true;
 	}
 
 
@@ -182,52 +241,47 @@ class EbayShippingModel extends WPL_Model {
 	function downloadDispatchTimes( $session, $site_id )
 	{
 		WPLE()->logger->info( "downloadDispatchTimes()" );
-		$this->initServiceProxy($session);
-		
-		// download ebay details 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'DispatchTimeMaxDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
 
-		// handle response and check if successful
-		if ( $this->handleResponse($res) ) {
+		$rest           = $this->siteDetails( $session, $site_id );
+		$dispatch_times = $rest->getHandlingTimes();
 
-			// save array of allowed dispatch times
+		if ( empty( $dispatch_times ) && ( $res = $this->fetchEbayDetailsFromTrading( $session, 'DispatchTimeMaxDetails' ) ) ) {
 			$dispatch_times = array();
-			foreach ($res->DispatchTimeMaxDetails as $Detail) {
+			foreach ( (array) $res->DispatchTimeMaxDetails as $Detail ) {
+				if ( ! is_object( $Detail ) ) continue;
 				$dispatch_times[ $Detail->DispatchTimeMax ] = $Detail->Description;
 			}
-			
-			// update site property
-			$Site = new WPLE_eBaySite( $site_id );
-			$Site->DispatchTimeMaxDetails = serialize( $dispatch_times );
-			$Site->update();
+		}
 
-			// update legacy option
-			update_option('wplister_DispatchTimeMaxDetails', $dispatch_times );
+		if ( empty( $dispatch_times ) ) {
+			return $this->detailsFailed( $site_id, 'DispatchTimeMaxDetails', $rest, $this->trading_details_error );
+		}
 
-		} // call successful
-				
+		// update site property
+		$Site = new WPLE_eBaySite( $site_id );
+		$Site->DispatchTimeMaxDetails = serialize( $dispatch_times );
+		$Site->update();
+
+		// update legacy option
+		update_option('wplister_DispatchTimeMaxDetails', $dispatch_times );
+
+		EbaySiteDetailsModel::clearFailure( $site_id, 'DispatchTimeMaxDetails' );
+		return true;
 	}
 	
 	function downloadShippingPackages( $session, $site_id )
 	{
 		WPLE()->logger->info( "downloadShippingPackages()" );
-		$this->initServiceProxy($session);
-		
-		// download ebay details 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'ShippingPackageDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
 
-		// handle response and check if successful
-		if ( $this->handleResponse($res) ) {
+		// No Metadata replacement (package limits moved into getShippingServices). Use
+		// GeteBayDetails while it exists; afterwards the stored packages are kept as they are.
+		$res = $this->fetchEbayDetailsFromTrading( $session, 'ShippingPackageDetails' );
 
-			// save array of allowed shipping packages
-			$shipping_packages = array();
-			foreach ($res->ShippingPackageDetails as $Detail) {
+		// save array of allowed shipping packages
+		$shipping_packages = array();
+		if ( $res && $res->ShippingPackageDetails ) { // EbatNs: __get, empty() would always be true
+			foreach ( (array) $res->ShippingPackageDetails as $Detail ) {
+				if ( ! is_object( $Detail ) || '' === (string) $Detail->PackageID ) continue;
 				$package = new stdClass();
 				$package->ShippingPackage     = $Detail->ShippingPackage;
 				$package->Description         = $Detail->Description;
@@ -236,7 +290,10 @@ class EbayShippingModel extends WPL_Model {
 				$package->DimensionsSupported = $Detail->DimensionsSupported;
 				$shipping_packages[ $Detail->PackageID ] = $package;
 			}
-			
+		}
+
+		if ( ! empty( $shipping_packages ) ) {
+
 			// update site property
 			$Site = new WPLE_eBaySite( $site_id );
 			$Site->ShippingPackageDetails = serialize( $shipping_packages );
@@ -245,85 +302,166 @@ class EbayShippingModel extends WPL_Model {
 			// update legacy option
 			update_option('wplister_ShippingPackageDetails', $shipping_packages);
 
+			EbaySiteDetailsModel::clearFailure( $site_id, 'ShippingPackageDetails' );
+			return true;
+
 		} // call successful
-				
+
+		// stored packages stay. Only a failed call is worth a notice: some sites (EBAY_DE,
+		// measured 2026-12-08) answer Success without any package, and after the sunset there
+		// is nothing left to call.
+		if ( EbaySiteDetailsModel::tradingAvailable() && $this->trading_details_error ) {
+			EbaySiteDetailsModel::recordFailure( $site_id, 'ShippingPackageDetails', $this->trading_details_error );
+		} else {
+			EbaySiteDetailsModel::clearFailure( $site_id, 'ShippingPackageDetails' );
+		}
+		return false;
 	}
 	
 	
 	
+	/**
+	 * Shipping discount profiles (combined shipping rules) of the account.
+	 *
+	 * GetShippingDiscountProfiles is decommissioned on 2027-01-19. Trading is asked while it
+	 * lives, then the Sell Account API v2 (EbayCombinedShippingModel). The rules that matter:
+	 *  - a failed, missing or empty answer NEVER replaces stored profiles (option and account),
+	 *  - a failure is remembered for ONE admin notice, not shown per request,
+	 *  - nothing here may throw: "update account details" / "Refresh details" carry on.
+	 *
+	 * @return array|false  the profiles that were stored, or false (stored data unchanged)
+	 */
 	function downloadShippingDiscountProfiles( $session )
 	{
 		WPLE()->logger->info( "downloadShippingDiscountProfiles()" );
-		$this->initServiceProxy($session);
-		
-		// download shipping discount profiles 
-		$req = new GetShippingDiscountProfilesRequestType();
-		
-		$res = $this->_cs->GetShippingDiscountProfiles($req);
 
-		// handle response and check if successful
-		if ( $this->handleResponse($res) ) {
+		$account_id = is_object( $session ) && isset( $session->wple_account_id ) ? (int) $session->wple_account_id : 0;
+		$site_id    = is_object( $session ) && method_exists( $session, 'getSiteId' ) ? (int) $session->getSiteId() : 0;
+		$errors     = array();
+		$profiles   = null;
+		$scope      = false;
 
-			// save array of discount profiles 
-			$shipping_discount_profiles = array();
-			// echo "<pre>";print_r($res);echo"</pre>";#die();
-
-			// FlatShippingDiscount
-			foreach ($res->FlatShippingDiscount->DiscountProfile as $Detail) {
-				$profile = new stdClass();
-				$profile->DiscountProfileID        = $Detail->DiscountProfileID;
-				$profile->DiscountProfileName      = $Detail->DiscountProfileName != '' ? $Detail->DiscountProfileName : 'default';
-				$profile->EachAdditionalAmount     = $Detail->EachAdditionalAmount->value;
-				$profile->EachAdditionalAmountOff  = $Detail->EachAdditionalAmountOff->value;
-				$profile->EachAdditionalPercentOff = $Detail->EachAdditionalPercentOff->value;
-				$shipping_discount_profiles['FlatShippingDiscount'][ $Detail->DiscountProfileID ] = $profile;
+		if ( EbayCombinedShippingModel::tradingAvailable() ) {
+			try {
+				$profiles = $this->fetchShippingDiscountProfilesFromTrading( $session );
+			} catch ( Exception $e ) {
+				$profiles = null; $this->shipping_discount_error = 'exception: ' . $e->getMessage();
+			} catch ( Error $e ) {
+				$profiles = null; $this->shipping_discount_error = 'error: ' . $e->getMessage();
 			}
+			if ( null === $profiles ) $errors[] = 'GetShippingDiscountProfiles: ' . $this->shipping_discount_error;
+		}
 
-			// CalculatedShippingDiscount
-			foreach ($res->CalculatedShippingDiscount->DiscountProfile as $Detail) {
+		if ( null === $profiles ) {
+			try {
+				$rest     = $this->combinedShippingRules( $account_id, $site_id );
+				$profiles = $rest->getDiscountProfiles();
+				$scope    = $rest->scope_missing;
+				if ( null === $profiles ) $errors[] = 'Account API: ' . $rest->last_error;
+			} catch ( Exception $e ) {
+				$profiles = null; $errors[] = 'Account API exception: ' . $e->getMessage();
+			} catch ( Error $e ) {
+				$profiles = null; $errors[] = 'Account API error: ' . $e->getMessage();
+			}
+		}
+
+		if ( null === $profiles ) {
+			EbayCombinedShippingModel::recordDiscountFailure( $account_id, implode( '; ', $errors ), $scope );
+			return false;
+		}
+
+		EbayCombinedShippingModel::clearDiscountFailure( $account_id );
+
+		// a valid answer without any profile: keep what is stored (GetCategories lesson, #74289)
+		if ( empty( $profiles ) ) {
+			WPLE()->logger->info( "downloadShippingDiscountProfiles(): eBay returned no profiles - stored profiles kept" );
+			return false;
+		}
+
+		update_option( 'wplister_ShippingDiscountProfiles', $profiles );
+		return $profiles;
+	}
+
+	/** seam for the stub test */
+	protected function combinedShippingRules( $account_id, $site_id ) {
+		return new EbayCombinedShippingModel( $account_id, $site_id );
+	}
+
+	/** @var string why the last Trading call produced nothing */
+	public $shipping_discount_error = '';
+
+	/**
+	 * GetShippingDiscountProfiles without handleResponse(): its errors (e.g. the decommission
+	 * answer) must not reach the user once per request; the caller records one notice instead.
+	 *
+	 * @return array|null  legacy-shaped profiles (possibly empty), or null on any failure
+	 */
+	protected function fetchShippingDiscountProfilesFromTrading( $session )
+	{
+		$this->shipping_discount_error = '';
+		$this->initServiceProxy( $session );
+
+		$req = new GetShippingDiscountProfilesRequestType();
+		$res = $this->_cs->GetShippingDiscountProfiles( $req );
+
+		$errors = array();
+		if ( is_object( $res ) && method_exists( $res, 'getErrors' ) && $res->getErrors() ) {
+			foreach ( (array) $res->getErrors() as $error ) {
+				if ( is_object( $error ) && method_exists( $error, 'getErrorCode' ) ) $errors[] = '#' . $error->getErrorCode() . ' ' . $error->getShortMessage();
+			}
+		}
+		if ( ! is_object( $res ) || ! method_exists( $res, 'getAck' ) ) {
+			$this->shipping_discount_error = $errors ? implode( ', ', $errors ) : 'eBay response is invalid';
+			return null;
+		}
+		$ack = (string) $res->getAck();
+		if ( 'Success' !== $ack && 'Warning' !== $ack ) {
+			$this->shipping_discount_error = 'Ack=' . ( '' !== $ack ? $ack : 'none' ) . ( $errors ? ' ' . implode( ', ', $errors ) : '' );
+			return null;
+		}
+
+		$profiles = array();
+		foreach ( array( 'FlatShippingDiscount', 'CalculatedShippingDiscount' ) as $type ) {
+			$group = $res->$type; // EbatNs: __get
+			if ( ! is_object( $group ) ) continue;
+			$list = $group->DiscountProfile;
+			if ( is_object( $list ) ) $list = array( $list );
+			if ( ! is_array( $list ) ) continue;
+			foreach ( $list as $Detail ) {
+				if ( ! is_object( $Detail ) || '' === (string) $Detail->DiscountProfileID ) continue;
 				$profile = new stdClass();
 				$profile->DiscountProfileID        = $Detail->DiscountProfileID;
 				$profile->DiscountProfileName      = $Detail->DiscountProfileName != '' ? $Detail->DiscountProfileName : 'default';
-				$profile->EachAdditionalAmount     = $Detail->EachAdditionalAmount->value;
-				$profile->EachAdditionalAmountOff  = $Detail->EachAdditionalAmountOff->value;
-				$profile->EachAdditionalPercentOff = $Detail->EachAdditionalPercentOff->value;
-				$shipping_discount_profiles['CalculatedShippingDiscount'][ $Detail->DiscountProfileID ] = $profile;
-			}			
-			
-			update_option('wplister_ShippingDiscountProfiles', $shipping_discount_profiles);
-
-			return $shipping_discount_profiles;
-
-		} // call successful
-
-        return false;
-				
+				$profile->EachAdditionalAmount     = is_object( $Detail->EachAdditionalAmount ) ? $Detail->EachAdditionalAmount->value : null;
+				$profile->EachAdditionalAmountOff  = is_object( $Detail->EachAdditionalAmountOff ) ? $Detail->EachAdditionalAmountOff->value : null;
+				$profile->EachAdditionalPercentOff = is_object( $Detail->EachAdditionalPercentOff ) ? $Detail->EachAdditionalPercentOff->value : $Detail->EachAdditionalPercentOff;
+				$profiles[ $type ][ $Detail->DiscountProfileID ] = $profile;
+			}
+		}
+		return $profiles;
 	}
-	
+
 	// this should go into another class eventually
 	function fetchDoesNotApplyText( $session, $site_id )
 	{
 		WPLE()->logger->info( "fetchDoesNotApplyText()" );
-		$this->initServiceProxy($session);
-		
-		// download ebay details 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'ProductDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
 
-		// handle response and check if successful
-		if ( $this->handleResponse($res) ) {
+		// No Metadata replacement - eBay documents the text per marketplace as static. Use
+		// GeteBayDetails while it exists; afterwards keep the stored text, or fill an empty
+		// one from the static table.
+		$res  = $this->fetchEbayDetailsFromTrading( $session, 'ProductDetails' );
+		$text = ( $res && is_object( $res->ProductDetails ) ) ? trim( (string) $res->ProductDetails->ProductIdentifierUnavailableText ) : ''; // EbatNs: __get, no isset()
 
-			// get text - default is 'Does not apply'
-			$DoesNotApplyText = $res->ProductDetails->ProductIdentifierUnavailableText;
-			
-			// update site property
-			$Site = new WPLE_eBaySite( $site_id );
-			$Site->DoesNotApplyText = $DoesNotApplyText;
-			$Site->update();
+		$Site = new WPLE_eBaySite( $site_id );
+		if ( '' === $text ) {
+			if ( '' !== trim( (string) $Site->DoesNotApplyText ) ) return false; // keep stored
+			$text = EbaySiteDetailsModel::defaultDoesNotApplyText( $Site->code );
+		}
 
-		} // call successful
+		// update site property
+		$Site->DoesNotApplyText = $text;
+		$Site->update();
+		return true;
 				
 	} // fetchDoesNotApplyText()
 	

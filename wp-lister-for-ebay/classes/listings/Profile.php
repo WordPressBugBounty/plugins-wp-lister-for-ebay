@@ -116,6 +116,7 @@ class Profile {
 			'professional_grader'       => '_ebay_professional_grader',
 			'grade'                     => '_ebay_grade',
 			'certification_number'      => '_ebay_certification_number',
+			'numerical_grade'           => '_ebay_numerical_grade',
 			'bestoffer_enabled'         => '_ebay_bestoffer_enabled',
 			'bo_autoaccept_price'       => '_ebay_bo_autoaccept_price',
 			'bo_minimum_price'          => '_ebay_bo_minimum_price',

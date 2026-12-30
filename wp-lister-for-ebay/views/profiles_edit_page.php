@@ -152,7 +152,19 @@
 								<?php endif; ?>
 							</label>
 							<select id="wpl-text-condition_id" name="wpl_e2e_condition_id" title="Condition" class=" required-entry select">
-							<?php if ( isset( $wpl_available_conditions ) && is_array( $wpl_available_conditions ) ): ?>
+							<?php
+							// #77146: eBay can answer a category with an EMPTY condition list. That is stored as a
+							// valid answer, so render it like 'none' (ItemBuilderModel sends no ConditionID then).
+							// Built from the array branch it gave a select that could not be opened (3.8.15) or
+							// only offered the "-- select --" placeholder.
+							?>
+							<?php if ( isset( $wpl_available_conditions ) && is_array( $wpl_available_conditions ) && ! empty( $wpl_available_conditions ) ): ?>
+								<?php
+								// #77642: a stored value that is not in the list must
+								// show as an explicit empty choice, never silently become the first option
+								$wpl_condition_in_list = isset( $item_details['condition_id'] ) && $item_details['condition_id'] !== '' && array_key_exists( $item_details['condition_id'], $wpl_available_conditions );
+								?>
+								<option value="" <?php echo $wpl_condition_in_list ? '' : 'selected="selected"' ?>><?php echo __( '-- select --', 'wp-lister-for-ebay' ); ?></option>
 								<?php foreach ($wpl_available_conditions as $condition_id => $desc) : ?>
 									<option value="<?php echo esc_attr($condition_id) ?>"
 										<?php if ( isset($item_details['condition_id']) && $item_details['condition_id'] == $condition_id ) : ?>
@@ -160,7 +172,7 @@
 										<?php endif; ?>
 										><?php echo wple_esc_data( $desc ) ?></option>
 								<?php endforeach; ?>
-							<?php elseif ( $wpl_available_conditions == 'none' ) : ?>
+							<?php elseif ( $wpl_available_conditions == 'none' || ( is_array( $wpl_available_conditions ) && empty( $wpl_available_conditions ) ) ) : ?>
 								<option value="none" selected="selected"><?php echo __( 'none', 'wp-lister-for-ebay' ); ?></option>
 							<?php else: ?>
 								<option value="1000" <?php echo $item_details['condition_id'] == 1000 ? 'selected="selected"' : '' ?> ><?php echo __( 'New', 'wp-lister-for-ebay' ); ?></option>
@@ -174,7 +186,12 @@
 							</p>
 
                             <?php
-                            if ( in_array( $item_details['ebay_category_1_id'], EbayCategoriesModel::getTradingCardsCategories() ) ):
+                            // same gate as ItemBuilderModel/ProfilesPage - see
+                            // EbayCategoriesModel::categoryUsesConditionDescriptors() docblock.
+                            $wpl_uses_descriptors = isset( $wpl_uses_condition_descriptors )
+                                ? $wpl_uses_condition_descriptors
+                                : EbayCategoriesModel::categoryUsesConditionDescriptors( $item_details['ebay_category_1_id'], $wpl_site_id ?? false, $wpl_account_id ?? false );
+                            if ( $wpl_uses_descriptors ):
                             ?>
                                 <div id="wpl-ungraded_condition_description_container">
                                     <label for="wpl-text-condition_description" class="text_label">
@@ -183,6 +200,8 @@
                                     </label>
 		                            <?php if (!empty( $wpl_available_condition_descriptions ) ): ?>
                                         <select id="wpl-text-condition_description" name="wpl_e2e_condition_description" title="Condition Description" class=" required-entry select" data-placeholder="Select one or enter a custom value">
+                                            <?php $wpl_cd_in_list = isset( $item_details['condition_description'] ) && $item_details['condition_description'] !== '' && array_key_exists( $item_details['condition_description'], $wpl_available_condition_descriptions ); ?>
+                                            <option value="" <?php echo $wpl_cd_in_list ? '' : 'selected="selected"' ?>><?php echo __( '-- select --', 'wp-lister-for-ebay' ); ?></option>
 				                            <?php foreach ($wpl_available_condition_descriptions as $condition_desc_id => $desc) : ?>
                                                 <option value="<?php echo esc_attr($condition_desc_id) ?>"
 						                            <?php if ( @$item_details['condition_description'] == $condition_desc_id ) : ?>
@@ -226,9 +245,15 @@
                                 </label>
 
                                 <select id="wpl-text-professional_grader" name="wpl_e2e_professional_grader" title="Professional Grader" class="select required-entry">
+                                    <?php $wpl_pg_in_list = isset( $item_details['professional_grader'] ) && $item_details['professional_grader'] !== '' && array_key_exists( $item_details['professional_grader'], $wpl_condition_descriptor_fields['professional_grader']['values'] ?? [] ); ?>
+                                    <option value="" <?php echo $wpl_pg_in_list ? '' : 'selected="selected"' ?>><?php echo __( '-- select --', 'wp-lister-for-ebay' ); ?></option>
 		                            <?php
-                                   $category_id = $item_details['ebay_category_1_id'] ?? 183050;
-                                    if ( !empty($wpl_condition_descriptor_fields[27501]['grader_ids'][$category_id]) ) foreach ($wpl_condition_descriptor_fields[27501]['grader_ids'][$category_id] as $grader_id => $grader_name) :
+                                    // generic, metadata-driven renderer (build-order step 2b) - see
+                                    // EbayCategoriesModel::getConditionDescriptorFieldsForCategory(). No
+                                    // category-keyed fallback here anymore; the category-keyed lookup
+                                    // (grader_ids[$category_id]) is exactly what produced the PHP 8
+                                    // "array + null" fatal for any category outside the hard-coded three.
+                                    if ( !empty($wpl_condition_descriptor_fields['professional_grader']['values']) ) foreach ($wpl_condition_descriptor_fields['professional_grader']['values'] as $grader_id => $grader_name) :
                                     ?>
                                         <option value="<?php echo esc_attr($grader_id) ?>"
 				                            <?php if ( @$item_details['professional_grader'] == $grader_id ) : ?>
@@ -245,8 +270,10 @@
                                 </label>
 
                                 <select id="wpl-text-grade" name="wpl_e2e_grade" title="Grade" class="select required-entry">
+                                    <?php $wpl_gr_in_list = isset( $item_details['grade'] ) && $item_details['grade'] !== '' && array_key_exists( $item_details['grade'], $wpl_condition_descriptor_fields['grade']['values'] ?? [] ); ?>
+                                    <option value="" <?php echo $wpl_gr_in_list ? '' : 'selected="selected"' ?>><?php echo __( '-- select --', 'wp-lister-for-ebay' ); ?></option>
 		                            <?php
-		                            if ( !empty($wpl_condition_descriptor_fields[27502]['grade_ids']) ) foreach ($wpl_condition_descriptor_fields[27502]['grade_ids'] as $grade_id => $grade_name) :
+		                            if ( !empty($wpl_condition_descriptor_fields['grade']['values']) ) foreach ($wpl_condition_descriptor_fields['grade']['values'] as $grade_id => $grade_name) :
 			                            ?>
                                         <option value="<?php echo esc_attr($grade_id) ?>"
 				                            <?php if ( @$item_details['grade'] == $grade_id ) : ?>
@@ -257,6 +284,48 @@
                                 </select>
 
                                 <br class="clear" />
+
+                                <?php
+                                // 3.8.18 - coins: "Numerical grade" (descriptor 4), required by eBay next to the
+                                // letter grade. Only rendered when the category has it (never for cards). Each
+                                // option carries the letter grades eBay allows it with (value_constraints).
+                                $wpl_ng = $wpl_condition_descriptor_fields['numerical_grade'] ?? [];
+                                if ( ! empty( $wpl_ng['values'] ) ) :
+                                    $wpl_ng_in_list = isset( $item_details['numerical_grade'] ) && $item_details['numerical_grade'] !== '' && array_key_exists( $item_details['numerical_grade'], $wpl_ng['values'] );
+                                ?>
+                                <label for="wpl-text-numerical_grade" class="text_label">
+		                            <?php echo __( 'Numerical Grade', 'wp-lister-for-ebay' ); ?> *
+                                </label>
+
+                                <select id="wpl-text-numerical_grade" name="wpl_e2e_numerical_grade" title="Numerical Grade" class="select required-entry">
+                                    <option value="" <?php echo $wpl_ng_in_list ? '' : 'selected="selected"' ?>><?php echo __( '-- select --', 'wp-lister-for-ebay' ); ?></option>
+		                            <?php foreach ( $wpl_ng['values'] as $ng_id => $ng_name ) :
+                                        $wpl_ng_grades = $wpl_ng['value_constraints'][ $ng_id ][ $wpl_condition_descriptor_fields['grade']['descriptor_id'] ?? '3' ] ?? [];
+                                    ?>
+                                        <option value="<?php echo esc_attr($ng_id) ?>" data-grades="<?php echo esc_attr( implode( ',', (array) $wpl_ng_grades ) ) ?>"
+				                            <?php if ( @$item_details['numerical_grade'] == $ng_id ) : ?>
+                                                selected="selected"
+				                            <?php endif; ?>
+                                        ><?php echo esc_html( $ng_name ) ?></option>
+		                            <?php endforeach; ?>
+                                </select>
+                                <script type="text/javascript">
+                                    jQuery( function() {
+                                        // offer only the numerical grades eBay allows for the chosen letter grade
+                                        jQuery('#wpl-text-grade').on('change', function() {
+                                            const grade = jQuery(this).val();
+                                            jQuery('#wpl-text-numerical_grade option[data-grades]').each(function() {
+                                                const allowed = String(jQuery(this).data('grades')).split(',');
+                                                const ok = ! grade || jQuery(this).data('grades') === '' || allowed.indexOf(grade) !== -1;
+                                                jQuery(this).prop('disabled', ! ok).toggle(ok);
+                                                if ( ! ok && jQuery(this).is(':selected') ) jQuery('#wpl-text-numerical_grade').val('');
+                                            });
+                                        }).change();
+                                    } );
+                                </script>
+
+                                <br class="clear" />
+                                <?php endif; ?>
 
                                 <label for="wpl-text-certification_number" class="text_label">
 		                            <?php echo __( 'Certification Number', 'wp-lister-for-ebay' ); ?>

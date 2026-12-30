@@ -93,6 +93,20 @@ class WPL_EbatNs_Logger{
 			$data['response'] = 'cURL error: '.$msg;
 		}
 
+		// handle a reply that carried no usable body (headers only, or a body that is falsy
+		// in PHP). Without this case $data stays empty, the UPDATE below is skipped entirely,
+		// and the row keeps only what the INSERT wrote - response and success both NULL. That
+		// reads as "nothing happened" when in fact eBay answered with nothing. See #77127.
+		if ( $subject == 'ResponseRaw' ) {
+			$this->success = 'Empty response';
+			$data['success'] = $this->success;
+			if ( strlen($msg) > 65000 ) {
+				$limit = get_option( 'wplister_log_record_limit', 4096 );
+				$msg   = substr($msg, 0, $limit ) . "\n\n-- result was bigger than 64k - truncated to $limit bytes";
+			}
+			$data['response'] = 'No usable response body - raw reply was ' . strlen($msg) . " bytes:\n\n" . $msg;
+		}
+
 		// assign msg
 		if ( $subject == 'RequestUrl' ) {
 			$data['request_url'] = $msg;			

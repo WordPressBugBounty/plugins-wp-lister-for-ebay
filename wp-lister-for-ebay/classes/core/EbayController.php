@@ -2,9 +2,10 @@
 
 class EbayController {
 
-    // HTTP code (0 = no connection) and raw body of the last failed getOAuthAccessToken() call. Do not log the body.
+    // HTTP code + decoded body of the last failed getOAuthAccessToken() call (no credentials),
+    // read by WPLE_eBayAccount::maybeMintToken() to tell invalid_grant from a transient error
     public static $last_token_error = null;
-    
+
     var $logger;
 
     var $signin;
@@ -151,8 +152,73 @@ class EbayController {
         return $auth_url;
     }
 
+    // Token pickup guard: reloading the page must not repeat the request. The plugin
+    //  - asks the relay at most OAUTH_PICKUP_MAX_ATTEMPTS times per OAUTH_PICKUP_WINDOW seconds (whole site),
+    //    and never twice within OAUTH_PICKUP_MIN_INTERVAL seconds,
+    //  - stops on a burned/rate-limited key (429) or an empty pickup and tells the user to Connect again,
+    //  - never passes "invalid_token" on to get_access_token (it is not a code).
+    const OAUTH_PICKUP_MAX_ATTEMPTS = 5;
+    const OAUTH_PICKUP_WINDOW       = 600;
+    const OAUTH_PICKUP_MIN_INTERVAL = 5;
+    const OAUTH_PICKUP_GUARD        = 'wple_oauth_pickup_guard';
+
+    // What a relay answer means. Pure, so the stub test can feed it every case.
+    // ok        - a code came back (HTTP 200, body is not empty / "invalid_token")
+    // burned    - HTTP 429: the relay rate-limited this key and burned any code for it; this state is spent
+    // not_ready - HTTP 200 + "invalid_token"/empty: no eBay sign-in waiting (not finished, expired after 5 min, or fetched already)
+    // error     - anything else (5xx, 4xx, unexpected)
+    public static function classifyPickupResponse( $http_code, $body ) {
+        $http_code = (int) $http_code;
+        $body      = is_string( $body ) ? trim( $body ) : '';
+        if ( $http_code === 429 ) return 'burned';
+        if ( $http_code !== 200 ) return 'error';
+        if ( $body === '' || $body === 'invalid_token' || $body === '0' ) return 'not_ready';
+        return 'ok';
+    }
+
+    // Decide whether another pickup may go out now. $guard = array( 'start' => ts, 'n' => attempts, 'last' => ts ).
+    // Returns '' (go), 'wait' (too soon after the last one) or 'too_many' (cap reached in this window).
+    public static function pickupGuardVerdict( $guard, $now ) {
+        if ( ! is_array( $guard ) || empty( $guard['start'] ) || ( $now - (int) $guard['start'] ) >= self::OAUTH_PICKUP_WINDOW ) {
+            return '';
+        }
+        if ( (int) $guard['n'] >= self::OAUTH_PICKUP_MAX_ATTEMPTS ) return 'too_many';
+        if ( ! empty( $guard['last'] ) && ( $now - (int) $guard['last'] ) < self::OAUTH_PICKUP_MIN_INTERVAL ) return 'wait';
+        return '';
+    }
+
+    public static function pickupGuardRecord( $guard, $now ) {
+        if ( ! is_array( $guard ) || empty( $guard['start'] ) || ( $now - (int) $guard['start'] ) >= self::OAUTH_PICKUP_WINDOW ) {
+            $guard = array( 'start' => $now, 'n' => 0, 'last' => 0 );
+        }
+        $guard['n']    = (int) $guard['n'] + 1;
+        $guard['last'] = $now;
+        return $guard;
+    }
+
+    public static function reconnectHint() {
+        return __( 'Please click "Connect with eBay" again, finish the eBay sign-in, then click "Fetch eBay Token" once within 5 minutes.', 'wp-lister-for-ebay' );
+    }
+
     public static function getOAuthRefreshToken() {
         WPLE()->logger->info( 'getOAuthRefreshToken' );
+
+        $now     = time();
+        $guard   = get_transient( self::OAUTH_PICKUP_GUARD );
+        $verdict = self::pickupGuardVerdict( $guard, $now );
+        if ( $verdict === 'too_many' ) {
+            WPLE()->logger->info( 'getOAuthRefreshToken: pickup cap reached, not asking the auth server' );
+            self::rotateOAuthStateString();
+            wple_show_message( sprintf( __( 'WP-Lister stopped fetching the eBay token after %d attempts in 10 minutes.', 'wp-lister-for-ebay' ), self::OAUTH_PICKUP_MAX_ATTEMPTS ) .' '. self::reconnectHint(), 'error' );
+            return false;
+        }
+        if ( $verdict === 'wait' ) {
+            // a reload of the fetch URL right after a pickup - do not hit the auth server again
+            WPLE()->logger->info( 'getOAuthRefreshToken: last pickup was seconds ago, skipped' );
+            wple_show_message( __( 'The eBay token was just requested. If your account does not show as connected, wait a few seconds.', 'wp-lister-for-ebay' ) .' '. self::reconnectHint(), 'warn' );
+            return false;
+        }
+        set_transient( self::OAUTH_PICKUP_GUARD, self::pickupGuardRecord( $guard, $now ), self::OAUTH_PICKUP_WINDOW );
 
         $response = wp_remote_get(
             'https://auth.wplister.com/ebay-oauth/?action=get_refresh_token&key='. self::getOAuthStateString(),
@@ -164,22 +230,39 @@ class EbayController {
 
         if ( is_wp_error( $response ) ) {
             WPLE()->logger->error( 'Error: '. $response->get_error_message() );
-            wple_show_message( 'Error fetching token. Auth Server said '. wple_esc_data( $response->get_error_message() ) .'. Please Connect with eBay again.' );
+            wple_show_message( 'Error fetching token. Auth Server said '. wple_esc_data( $response->get_error_message() ) .'. Please Connect with eBay again.', 'error' );
             return false;
         }
 
-        $refresh_token = urldecode(wp_remote_retrieve_body( $response ));
+        $http_code     = (int) wp_remote_retrieve_response_code( $response );
+        $refresh_token = urldecode( wp_remote_retrieve_body( $response ) );
+        $result        = self::classifyPickupResponse( $http_code, $refresh_token );
+        WPLE()->logger->info( 'getOAuthRefreshToken: HTTP '. $http_code .' result='. $result );
 
-        // the relay hands each code out only once - spend the state with it.
-        // Not on "invalid_token": the user may have clicked Fetch before eBay finished,
-        // and the consent still in flight carries the current state.
-        // Only on HTTP 200: a 429 (rate limit) or 5xx is not a pickup.
-        if ( 200 === (int) wp_remote_retrieve_response_code( $response ) && $refresh_token !== "" && $refresh_token !== "invalid_token" ) {
+        if ( $result === 'burned' ) {
+            // The relay refused this key for too many fetches and burned any eBay code waiting for it.
+            // Asking again with the same key can never work: spend it, so the next Connect gets a new one.
             self::rotateOAuthStateString();
+            wple_show_message( __( 'The eBay sign-in for this site can no longer be fetched (too many fetch attempts).', 'wp-lister-for-ebay' ) .' '. self::reconnectHint(), 'error' );
+            return false;
+        }
+        if ( $result === 'not_ready' ) {
+            // Not rotated: the user may have clicked Fetch before eBay finished, and the consent
+            // still in flight carries the current state. The guard above caps the retries.
+            wple_show_message( __( 'No eBay sign-in was waiting for this site (not finished yet, older than 5 minutes, or fetched already).', 'wp-lister-for-ebay' ) .' '. self::reconnectHint(), 'error' );
+            return false;
+        }
+        if ( $result === 'error' ) {
+            wple_show_message( sprintf( __( 'Error fetching token. Auth Server answered HTTP %d.', 'wp-lister-for-ebay' ), $http_code ) .' '. self::reconnectHint(), 'error' );
+            return false;
         }
 
-        // never write the code/token itself to the logfile
-        WPLE()->logger->info( 'token: ' . self::maskCredential( $refresh_token ) );
+        // the relay hands each code out only once - spend the state with it, and reset the guard
+        self::rotateOAuthStateString();
+        delete_transient( self::OAUTH_PICKUP_GUARD );
+
+        // never write the refresh token itself to the logfile - it is long lived
+        WPLE()->logger->info('token: '. self::maskCredential( $refresh_token ));
 
         return $refresh_token;
     }
@@ -208,7 +291,7 @@ class EbayController {
             $dblogger->updateLog( array(
                 'callname'    => 'getOAuthAccessToken',
                 'request_url' => '/ebay-oauth/',
-                // the db copy ends up in support dumps - mask it too
+                // the db copy is the one that ends up in every support dump - mask it too
                 'request'     => 'action='.$action.'&key='. self::maskCredential( $refresh_token ) .'&test='. $sandbox,
                 'response'    => print_r( self::maskTokenResponse( $body ), 1 ),
                 'success'     => wp_remote_retrieve_response_code( $response ) == 200 ? 'Success' : 'Failure'
@@ -216,20 +299,23 @@ class EbayController {
         }
 
         if ( is_wp_error( $response ) ) {
-            self::$last_token_error = array( 'http' => 0, 'body' => '' );
+            self::$last_token_error = array( 'http' => 0, 'body' => $response->get_error_message() );
             WPLE()->logger->error( 'getOauthAccessToken error: '. $response->get_error_message() );
             wple_show_message( 'Error fetching token. Auth Server said '. wple_esc_data( $response->get_error_message() ) .'. Please Connect with eBay again.', 'error' );
             return false;
         } elseif ( wp_remote_retrieve_response_code( $response ) != 200 ) {
-            self::$last_token_error = array( 'http' => (int) wp_remote_retrieve_response_code( $response ), 'body' => (string) wp_remote_retrieve_body( $response ) );
-            WPLE()->logger->error( 'Error HTTP('.wp_remote_retrieve_response_code( $response ).'): '. print_r($body,1) );
+            self::$last_token_error = array(
+                'http' => (int) wp_remote_retrieve_response_code( $response ),
+                'body' => self::maskTokenResponse( $body !== null ? $body : wp_remote_retrieve_body( $response ) ),
+            );
+            WPLE()->logger->error( 'Error HTTP('.wp_remote_retrieve_response_code( $response ).'): '. print_r( self::maskTokenResponse( $body ), 1 ) );
 
             if ( is_object($body) && isset( $body->errorMessage ) ) {
                 $error = $body->errorMessage->error[0]->longMessage;
                 $message = 'Error fetching token. eBay said "'. wple_esc_data( $error ) .'". Please try Connect with eBay again.';
             } else {
-                $error   = isset( $body->error_description ) ? $body->error_description : 'HTTP '. wp_remote_retrieve_response_code( $response );
-                $message = 'Error fetching token. Auth Server said '. wple_esc_data( $error ) .'. Please Connect with eBay again.';
+                $error_description = ( is_object( $body ) && isset( $body->error_description ) ) ? $body->error_description : 'HTTP '. wp_remote_retrieve_response_code( $response );
+                $message = 'Error fetching token. Auth Server said '. wple_esc_data( $error_description ) .'. Please Connect with eBay again.';
             }
 
             wple_show_message( $message, 'error' );
@@ -1114,151 +1200,6 @@ class EbayController {
     }
 
 
-    // GetNotificationPreferences
-    public function GetNotificationPreferences(){ 
-        $req = new GetNotificationPreferencesRequestType();
-        
-        // 1st request for user prefs
-        $req->setPreferenceLevel('User');
-        $res = $this->sp->GetNotificationPreferences($req);
-
-        // 2nd request for user data
-        $this->initLogger();
-        $req->setPreferenceLevel('UserData');
-        $res2 = $this->sp->GetNotificationPreferences($req);
-
-        // 3rd request for app data
-        $this->initLogger();
-        $req->setPreferenceLevel('Application');
-        $res3 = $this->sp->GetNotificationPreferences($req);
-
-        // 4th request for event data (always empty?)
-        $this->initLogger();
-        $req->setPreferenceLevel('Event');
-        $res4 = $this->sp->GetNotificationPreferences($req);
-
-        // handle result
-        return ( print_r( $res, 1 ) . print_r( $res2, 1 ) . print_r( $res3, 1 ) . print_r( $res4, 1 ) );
-    }
-
-    // SetNotificationPreferences for User
-    // inspired by http://jolierouge.net/2011/05/spree-commerce-ebay-trading-api-and-the-ebay-accelerator-toolkit-from-intradesys-ebatns/
-    public function SetUserNotificationPreferences( $mode = 'Enable' ){ 
-        // $app_url = admin_url().'admin-ajax.php?action=handle_ebay_notify';
-
-        // build request
-        $req = new SetNotificationPreferencesRequestType();
-
-        // // set UserData
-        // $UserData = new NotificationUserDataType();
-        // $UserData->setExternalUserData( admin_url() );
-        // $req->setUserData( $UserData );
-
-        // set UserDeliveryPreferenceArray
-        $UserDeliveryPreferenceArray = new NotificationEnableArrayType();
-        $NotificationEnable          = array();
-        $mode                        = $mode == 'Enable' ? $mode : 'Disable';
-
-        // subscribe to events
-        $events = array(
-            'ItemSold',
-            'ItemClosed',
-            'ItemListed',
-            'ItemRevised',
-            'BidReceived',
-            'EndOfAuction',
-            'FeedbackReceived',
-            'FixedPriceTransaction',
-        );
-
-        foreach ( $events as $event ) {
-            $n = new NotificationEnableType();
-            $n->setEventType( $event );
-            $n->setEventEnable( $mode ); // Enable / Disable
-            $NotificationEnable[] = $n;
-        }
-
-        $UserDeliveryPreferenceArray->setNotificationEnable( $NotificationEnable, null );
-        $req->setUserDeliveryPreferenceArray( $UserDeliveryPreferenceArray );
-
-        // send request
-        $res = $this->sp->SetNotificationPreferences($req);
-
-
-        // send second request with ExternalUserData
-        // https://ebaydts.com/eBayKBDetails?KBid=2042
-
-        // build request
-        $req = new SetNotificationPreferencesRequestType();
-
-        // set ApplicationDeliveryPreferences (without this, eBay ignores UserData container)
-        $req->ApplicationDeliveryPreferences = new ApplicationDeliveryPreferencesType();
-        $req->ApplicationDeliveryPreferences->setApplicationEnable('Enable');
-
-        // set UserData
-        $UserData = new NotificationUserDataType();
-        $UserData->setExternalUserData( admin_url() );
-        $req->setUserData( $UserData );
-
-        // send request
-        $this->initLogger();
-        $res2 = $this->sp->SetNotificationPreferences($req);
-
-
-        // handle result
-        return ( print_r( $res, 1 ) . print_r( $res2, 1 ) );        
-    } // SetUserNotificationPreferences()
-
-
-    // reset NotificationPreferences for Application
-    public function ResetNotificationPreferences(){ 
-
-        // reset application prefs to default
-        $req = new SetNotificationPreferencesRequestType();
-        $req->ApplicationDeliveryPreferences = new ApplicationDeliveryPreferencesType();
-        $req->ApplicationDeliveryPreferences->setAlertEmail('mailto://info@wplab.com');
-        $req->ApplicationDeliveryPreferences->setAlertEnable('Enable');
-        $req->ApplicationDeliveryPreferences->setApplicationEnable('Enable');
-        $req->ApplicationDeliveryPreferences->setApplicationURL( 'http://ping.wplister.com/?key=wple_notify_handler' );
-        $req->ApplicationDeliveryPreferences->setPayloadVersion( 1045 );
-
-        // // disabled
-        // $details = new DeliveryURLDetailType();
-        // $details->setDeliveryURLName('wple_notify_handler');
-        // $details->setDeliveryURL('mailto://info@wplab.com');
-        // $details->setStatus('Disable');
-        // $req->ApplicationDeliveryPreferences->setDeliveryURLDetails($details,null);
-
-        // set UserData (if omitted here, ExternalUserData will be removed)
-        $UserData = new NotificationUserDataType();
-        $UserData->setExternalUserData( admin_url() );
-        $req->setUserData( $UserData );
-
-        // send request
-        $res = $this->sp->SetNotificationPreferences($req);
-        // echo "<pre>";print_r($req);echo"</pre>";
-
-        // handle result
-        return ( print_r( $res, 1 ) );
-    } // ResetNotificationPreferences()
-
-
-    // GetNotificationsUsage
-    public function GetNotificationsUsage(){ 
-
-        $EndTime   = gmdate('Y-m-d\TH:i:s').'.000Z';                        // now
-        $StartTime = gmdate('Y-m-d\TH:i:s', strtotime('-2 days') ).'.000Z'; // 2 days ago (3 days max)
-       
-        // send request
-        $req = new GetNotificationsUsageRequestType();
-        $req->setEndTime( $EndTime );
-        $req->setStartTime( $StartTime );
-        // $req->setItemID( $ebay_id ); // get detailed events for single item
-        $res = $this->sp->GetNotificationsUsage($req);
-
-        // handle result
-        return ( print_r( $res, 1 ) );
-    }
 
 
 
@@ -1493,6 +1434,81 @@ class EbayController {
         
     }
 
+    /**
+     * eBay's server clock out of any Trading API response, or false if there is none.
+     *
+     * Split out of getEbayServerTime() so the part that can get this wrong is testable
+     * without WordPress or a network. The null case is the important one: a gated call
+     * name comes back as a zero-byte body, which reaches us as null, and null must read
+     * as "no answer" rather than fatal on ->getTimestamp() or pass as a time. (#77239)
+     *
+     * No Ack check on purpose: a Timestamp proves eBay's application answered, which is
+     * exactly what the tools page line claims. Never isset()/empty() an EbatNs property
+     * here - see ToolsPage::getEbayErrorMessage() for why those read as "not set".
+     *
+     * @param  mixed  $res  EbatNs response object, or whatever the caller got instead.
+     * @return string|false 'Y-m-d H:i:s' in GMT, or false.
+     */
+    public static function parseResponseTimestamp( $res ) {
+
+        if ( ! is_object( $res ) || ! method_exists( $res, 'getTimestamp' ) ) {
+            return false;
+        }
+
+        $ts = $res->getTimestamp();               // 2013-06-06T07:45:19.898Z
+
+        if ( ! is_string( $ts ) || '' === $ts ) {
+            return false;
+        }
+
+        $ts = str_replace( 'T', ' ', $ts );       // 2013-06-06 07:45:19.898Z
+        $ts = substr( $ts, 0, 19 );               // 2013-06-06 07:45:19
+
+        return ( 19 === strlen( $ts ) ) ? $ts : false;
+    }
+
+    /**
+     * eBay's own clock, read through a call name that eBay's edge lets through.
+     *
+     * getEbayTime() uses GeteBayOfficialTime, and that name is on the list eBay started
+     * rejecting at the edge around 08/2026: HTTP 410 with a zero-byte body, which arrives
+     * here as a null response and therefore as no error code at all. On every install since
+     * then it answers nothing - so a diagnostic built on it reports a dead connection for
+     * everyone, including the customers whose connection is perfectly fine. That is the same
+     * false alarm this ticket set out to remove, just pointing the other way. (#77239)
+     *
+     * Every Trading API response carries eBay's server clock in its Timestamp element, so any
+     * call that passes the edge answers the same question. GetUser is the cheapest one, and it
+     * is also the account/token check this page is really asking about.
+     *
+     * Contract matches getEbayTime(): the formatted GMT timestamp on success, the response
+     * object on anything else, so callers can keep reading the eBay errors off it.
+     *
+     * @return string|object 'Y-m-d H:i:s' in GMT, or the response object.
+     */
+    public function getEbayServerTime() {
+
+        // prepare request
+        $req = new GetUserRequestType();
+
+        // send request
+        $res = $this->sp->GetUser( $req );
+
+        $ts = self::parseResponseTimestamp( $res );
+
+        if ( false !== $ts ) {
+            return $ts;
+        }
+
+        // leave a trace - this one is a real failure, not the silent edge gate: GetUser
+        // passes eBay's edge, so no timestamp here means no answer or no usable token
+        if ( isset( WPLE()->logger ) ) {
+            WPLE()->logger->error( 'getEbayServerTime() failed - no Timestamp in the GetUser response' );
+        }
+
+        return $res;
+    }
+
 	public function getNTPTime() {
 	    // Define NTP server and port
 	    $server = 'time.google.com';
@@ -1668,6 +1684,9 @@ class EbayController {
                 return 'ebay.ie';
             case 207:
                 return 'ebay.com.my';
+            case 210:
+                // CanadaFrench: same marketplace and signin host as ebay.ca (fell back to ebay.com)
+                return 'ebay.ca';
             case 211:
                 return 'ebay.ph';
             case 212:
@@ -1980,8 +1999,7 @@ class EbayController {
 	 * 2027" rule of thumb from the release notes: that rule is a proxy for people who
 	 * cannot see this error, and it has a blind spot - accounts still on the old
 	 * Auth'n'Auth system show an unrelated date in the same column, which gets renewed
-	 * without any consent and so can read as "fine" (measured by dave, 2026-11-15,
-	 * /home/shared/2026-11-15-wple-3.8.16-release-notice-reconnect-DAVE.md). In the
+	 * without any consent and so can read as "fine" (measured 2026-11-15). In the
 	 * error moment the account is known, so the applicable branch can be named outright:
 	 * a legacy account needs the switch to the eBay login, not "connect again".
 	 *
@@ -2149,9 +2167,12 @@ class EbayController {
 			$request->setPictureData(null);
 		}
 
-		// Sandbox or Production
+		// Sandbox or Production.
+		// Both arms MUST be the XML API gateway (/ws/api.dll): sendMessageXmlStyle() below
+		// posts a plain XML Trading request, not a SOAP envelope. The SOAP gateway (/wsapi)
+		// answers such a body with error 90002 "soap-fault: XML Parse error" (#77766).
 		if ($session->getAppMode() == 1)
-			$ep = "https://api.sandbox.ebay.com/wsapi";
+			$ep = "https://api.sandbox.ebay.com/ws/api.dll";
 		else
 			$ep = 'https://api.ebay.com/ws/api.dll';
 

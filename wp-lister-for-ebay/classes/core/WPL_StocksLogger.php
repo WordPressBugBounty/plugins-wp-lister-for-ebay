@@ -152,7 +152,7 @@ if ( ! class_exists( 'WPL_StocksLogger' ) ) :
                 }
 
                 $converted_args = array();
-                foreach ( (array)$call['args'] as $arg ) {
+                foreach ( (array)( $call['args'] ?? array() ) as $arg ) {
                     if ( is_object( $arg ) ) {
                         $converted_args[] = get_class( $arg ) . ' object';
                     } else if ( is_array( $arg ) ) {

@@ -107,6 +107,10 @@ if ( !empty( $wpl_account->oauth_token ) ) {
                                 <?php endif; ?>
                             </p>
 
+                            <?php $wpl_scope_hint = WPLE_ScopeHealth::inlineHint( $wpl_account ); if ( $wpl_scope_hint ) : ?>
+                                <p><?php echo $wpl_scope_hint; // escaped in inlineHint() ?></p>
+                            <?php endif; ?>
+
                             <p>
                                 <?php echo __( 'Click "Connect with eBay" to sign in to eBay and grant access for WP-Lister', 'wp-lister-for-ebay' ) ?>
                             </p>

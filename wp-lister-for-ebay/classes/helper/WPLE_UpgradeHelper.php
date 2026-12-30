@@ -2,7 +2,39 @@
 
 class WPLE_UpgradeHelper {
 
-	const DB_VERSION = 47;
+	/**
+	 * The newest db version upgradeDB() knows - keep it equal to the last "if ( N > $db_version )"
+	 * block below (tests/stub/db-version-constant.php checks that).
+	 *
+	 * maybe_upgrade_db() compares against this. It runs on 'init' of every request (maybe_upgrade_db_on_load()),
+	 * before every eBay request (initEC(), cron included) and on WP-Lister admin pages (WPL_Setup::checkSetup()).
+	 * The constant had been left at 47 while the upgrades went on to 78, so on a site that updates
+	 * the plugin automatically, the background sync kept running on the old schema until somebody
+	 * opened a WP-Lister page.
+	 */
+	const DB_VERSION = 78;
+
+	/**
+	 * Character sets that convert_custom_table_to_utf8mb4() will convert.
+	 *
+	 * A column outside this list is left alone, because CONVERT TO on a column
+	 * whose declared character set does not match its stored bytes would
+	 * mangle the data.
+	 *
+	 * 'ascii' added for #77699: ascii is a strict subset of utf8mb4, so the
+	 * conversion is lossless - and an ascii column is one of the cases that
+	 * actually produces the "may be too long or contains invalid data" error,
+	 * so refusing to convert it left the one table that needed it unrepaired.
+	 */
+	const CONVERTIBLE_CHARSETS = array( 'armscii8', 'ascii', 'latin1', 'latin2', 'utf8', 'utf8mb3', 'utf8mb4' );
+
+	/**
+	 * Lock that keeps two requests from running upgradeDB() at the same time (an admin page view,
+	 * a cron run and a front end request can all arrive right after an automatic update).
+	 * Seconds after which a lock left behind by a request that died is taken over.
+	 */
+	const UPGRADE_LOCK_OPTION  = 'wplister_db_upgrade_lock';
+	const UPGRADE_LOCK_TIMEOUT = 600;
 
 	// upgrade db - if required
 	static public function maybe_upgrade_db() {
@@ -10,7 +42,82 @@ class WPLE_UpgradeHelper {
 		$current_db_version = get_option('wplister_db_version', 0);
 		if ( $current_db_version >= self::DB_VERSION ) return;
 
-		self::upgradeDB();
+		// another request is upgrading right now - this one carries on, the next one finds the new schema
+		if ( ! self::acquire_upgrade_lock() ) return;
+
+		try {
+			// the version may have moved while this request waited for the lock: read it from the db, not
+			// from the options cache loaded at the start of the request (upgradeDB() reads it via get_option())
+			wp_cache_delete( 'alloptions', 'options' );
+			wp_cache_delete( 'wplister_db_version', 'options' );
+			if ( get_option('wplister_db_version', 0) < self::DB_VERSION ) {
+				self::upgradeDB();
+			}
+		} finally {
+			self::release_upgrade_lock();
+		}
+	}
+
+	/**
+	 * Hooked to 'init' on every request (front end, cron, REST, admin): runs the pending upgrade steps
+	 * right after a plugin update instead of waiting for somebody to open a WP-Lister page.
+	 *
+	 * Costs one autoloaded get_option() when the db is current. Leaves db version 0 (not installed yet:
+	 * activation and the setup wizard handle that) and anything older than 34 (step 33 converts
+	 * transactions in batches through the Tools page, which only exists in wp-admin) to the admin page path.
+	 * The steps echo $wpdb->last_error; outside a WP-Lister page that output would end up in front end
+	 * HTML or a JSON response, so it is caught and written to the PHP error log instead.
+	 */
+	static public function maybe_upgrade_db_on_load() {
+
+		$current_db_version = (int) get_option('wplister_db_version', 0);
+		if ( $current_db_version >= self::DB_VERSION ) return;
+		if ( $current_db_version < 34 ) return;
+
+		ob_start();
+		try {
+			self::maybe_upgrade_db();
+		} finally {
+			$output = trim( (string) ob_get_clean() );
+			if ( $output !== '' ) {
+				error_log( 'WP-Lister for eBay db upgrade: ' . wp_strip_all_tags( $output ) );
+			}
+		}
+	}
+
+	// same pattern as WP_Upgrader::create_lock(): INSERT IGNORE on the unique option_name is atomic,
+	// add_option() is not (it checks first and then does INSERT ... ON DUPLICATE KEY UPDATE)
+	static protected function acquire_upgrade_lock( $retry = true ) {
+		global $wpdb;
+
+		$created = $wpdb->query( $wpdb->prepare(
+			"INSERT IGNORE INTO `{$wpdb->options}` ( `option_name`, `option_value`, `autoload` ) VALUES ( %s, %s, 'no' )",
+			self::UPGRADE_LOCK_OPTION, time()
+		) );
+		if ( $created ) return true;
+		if ( ! $retry ) return false;
+
+		// held - take it over only if the request that holds it must have died
+		$locked_at = $wpdb->get_var( $wpdb->prepare(
+			"SELECT option_value FROM `{$wpdb->options}` WHERE option_name = %s", self::UPGRADE_LOCK_OPTION
+		) );
+		if ( $locked_at !== null && (int) $locked_at > time() - self::UPGRADE_LOCK_TIMEOUT ) return false;
+
+		// delete only the stale value seen above, so two requests that both found it stale can not
+		// remove each other's fresh lock
+		if ( $locked_at !== null ) {
+			$wpdb->query( $wpdb->prepare(
+				"DELETE FROM `{$wpdb->options}` WHERE option_name = %s AND option_value = %s",
+				self::UPGRADE_LOCK_OPTION, $locked_at
+			) );
+		}
+		return self::acquire_upgrade_lock( false );
+	}
+
+	static protected function release_upgrade_lock() {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( "DELETE FROM `{$wpdb->options}` WHERE option_name = %s", self::UPGRADE_LOCK_OPTION ) );
+		wp_cache_delete( self::UPGRADE_LOCK_OPTION, 'options' );
 	}
 
 	// upgrade db
@@ -1434,10 +1541,19 @@ class WPLE_UpgradeHelper {
 
             $wpdb->query( "ALTER TABLE `{$wpdb->prefix}ebay_categories` DROP PRIMARY KEY;" );
 
+            // tables created by old versions (1.x) have the index cat_id already, adding it again would make the whole statement fail
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+            $has_index = $wpdb->get_results( "SHOW INDEX FROM `{$wpdb->prefix}ebay_categories` WHERE Key_name = 'cat_id'" );
+
             $sql = "ALTER TABLE `{$wpdb->prefix}ebay_categories`
                     ADD `id` bigint(20) NOT NULL AUTO_INCREMENT UNIQUE FIRST,
                     ADD INDEX `cat_id` (`cat_id`),
                     ADD PRIMARY KEY `id` (`id`);";
+            if ( $has_index ) {
+                $sql = "ALTER TABLE `{$wpdb->prefix}ebay_categories`
+                    ADD `id` bigint(20) NOT NULL AUTO_INCREMENT UNIQUE FIRST,
+                    ADD PRIMARY KEY `id` (`id`);";
+            }
 
 
             // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- one-off schema migration; the SQL is a literal whose only interpolation is {$wpdb->prefix}, no user input.
@@ -1901,6 +2017,45 @@ class WPLE_UpgradeHelper {
 			$msg  = __( 'Database was upgraded to version', 'wp-lister-for-ebay' ) .' '. $new_db_version . '.';
 		}
 
+		if ( 77 > $db_version ) {
+			$new_db_version = 77;
+
+			// some customers were advised to add this index by hand (case #77440), which
+			// leaves it named `post_id` already - and "ADD INDEX IF NOT EXISTS" is
+			// MariaDB-only syntax (ERROR 1064 on MySQL 8.0), so check by column instead
+			// of key name before adding it, to avoid ERROR 1061 "Duplicate key name"
+			// (only an index that starts with post_id can serve the lookup; a composite one with
+			// post_id in second place does not count)
+			$existing_index = $wpdb->get_results( $wpdb->prepare( "SHOW INDEX FROM `{$wpdb->prefix}ebay_orders` WHERE Column_name = %s AND Seq_in_index = 1", 'post_id' ) );
+			if ( empty( $existing_index ) ) {
+				$wpdb->query( "ALTER TABLE `{$wpdb->prefix}ebay_orders` ADD INDEX `post_id` (`post_id`)" );
+			}
+
+			update_option('wplister_db_version', $new_db_version);
+			$msg  = __( 'Database was upgraded to version', 'wp-lister-for-ebay' ) .' '. $new_db_version . '.';
+		}
+
+		if ( 78 > $db_version ) {
+			$new_db_version = 78;
+
+			// #77616: db version 72 pointed Belgium_French (site 23) at category tree 123, which is
+			// eBay's DUTCH tree for EBAY_BE - so French Belgian sellers got Dutch category names and
+			// Dutch item specifics. eBay's French tree is 23. Measured 2026-11-23 on the Taxonomy API:
+			// get_default_category_tree_id?marketplace_id=EBAY_BE answers 23 with "Accept-Language: fr-BE"
+			// and 123 with nl-BE or without the header; category 158923 is "Appareils multifonctions"
+			// in tree 23 and "Multifunctionele Apparaten" in tree 123, whatever language header is sent.
+			$wpdb->update( $wpdb->prefix .'ebay_sites', ['default_category_tree_id' => 23], ['id' => 23] );
+
+			update_option('wplister_db_version', $new_db_version);
+			$msg  = __( 'Database was upgraded to version', 'wp-lister-for-ebay' ) .' '. $new_db_version . '.';
+
+			// categories already downloaded for Belgium_French came from the Dutch tree
+			$befr_categories = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ebay_categories WHERE site_id = 23" );
+			if ( $befr_categories ) {
+				$msg .= '<br>' . __( 'eBay Belgium (French): the eBay categories stored for this site were downloaded in Dutch. Please download them again under WP-Lister &raquo; Settings &raquo; Categories.', 'wp-lister-for-ebay' );
+			}
+		}
+
 
 		// show update message
 		if ( $msg && ! $hide_message ) wple_show_message($msg,'info');
@@ -1940,7 +2095,7 @@ class WPLE_UpgradeHelper {
 			if ( $column->Collation ) {
 				list( $charset ) = explode( '_', $column->Collation );
 				$charset = strtolower( $charset );
-				if ( 'armscii8' !== $charset && 'utf8mb3' !== $charset && 'utf8' !== $charset && 'utf8mb4' !== $charset && 'latin1' !== $charset && 'latin2' !== $charset ) {
+				if ( ! in_array( $charset, self::CONVERTIBLE_CHARSETS, true ) ) {
 					// Don't upgrade tables that have non-utf8 and non-latin1 columns.
 					wple_show_message("skipped column $column->Field in table $table with charset: $charset",'error');
 					return false;

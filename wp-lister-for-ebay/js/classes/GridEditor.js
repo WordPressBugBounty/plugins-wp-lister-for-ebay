@@ -682,7 +682,9 @@ WPLGE.VueBar = new Vue({
   created: function () {
     // console.log('Vue.created()');
 
-    this.reloadGridData();
+    // the grid is created when the document is ready (WPLGE.GridController.init): load the listings after
+    // that, a fast answer had no grid to go into and the page stayed at "Loading listings..."
+    jQuery( this.reloadGridData );
 
   },
 

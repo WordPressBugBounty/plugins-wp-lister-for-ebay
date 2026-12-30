@@ -349,7 +349,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -366,7 +366,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -383,7 +383,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -400,7 +400,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -417,7 +417,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -434,7 +434,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -451,7 +451,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -469,7 +469,7 @@ class WPL_AjaxHandler extends WPL_Core {
 				$response->job  	= $job;
 				$response->task 	= $task;
 				$response->result 	= $result;
-				$response->errors   = array();
+				$response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
 				$response->success  = true;
 				
 				$this->returnJSON( $response );
@@ -487,7 +487,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -505,7 +505,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -523,7 +523,7 @@ class WPL_AjaxHandler extends WPL_Core {
                 $response->job  	= $job;
                 $response->task 	= $task;
                 $response->result 	= $result;
-                $response->errors   = array();
+                $response->errors   = EbaySiteDetailsModel::takeTaskErrors(); // kept-data warnings (GeteBayDetails sunset)
                 $response->success  = true;
 
                 $this->returnJSON( $response );
@@ -648,9 +648,8 @@ class WPL_AjaxHandler extends WPL_Core {
 				$response = new stdClass();
 				$response->job  	= $job;
 				$response->task 	= $task;
-				$response->result 	= $result;
-				$response->errors   = array();
-				$response->success  = true;
+				$response->errors   = $result;
+				$response->success  = empty( $result );
 				
 				$this->returnJSON( $response );
 				exit();
@@ -2098,8 +2097,8 @@ class WPL_AjaxHandler extends WPL_Core {
 	 *    listing row (ListingsModel.php:3131-3132). A stale contradicting override
 	 *    would therefore keep beating the profile on exactly the live items. Case D of
 	 *    tests/regression/wple-77797-profile-meta-sync-probe.php pins this (duration
-	 *    written with a live listing present, type not). Verified by click path on the
-	 *    3.8.15 testbed, 2026-11-14 (Wash) (56dc9ecfe).
+	 *    written with a live listing present, type not). Verified in a test shop
+	 *    with 3.8.15 (56dc9ecfe).
 	 *  - _ebay_condition_id: never written. A product level condition that is set is a
 	 *    deliberate override and must survive (#72965); one that is empty means
 	 *    "use profile setting" and must stay empty (#77797).

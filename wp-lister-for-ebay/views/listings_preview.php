@@ -118,6 +118,17 @@
 
 <?php do_action( 'wple_admin_notices' ); ?>
 
+<?php if ( ! empty( $wpl_enlarged_pictures ) ) : ?>
+<div id="wpl_preview_small_pictures" style="width:800px; margin:1.5em auto 0; padding:8px 12px; border-left:4px solid #72aee6; background:#f0f6fc; font-family:Helvetica,Verdana,Sans-serif; font-size:small;">
+	<p style="margin:0 0 4px;"><?php echo esc_html( WPLE_SmallPictureHelper::getNoticeText( count( $wpl_enlarged_pictures ) ) ); ?></p>
+	<ul style="margin:0; padding-left:18px;">
+		<?php foreach ( $wpl_enlarged_pictures as $wpl_pic ) : ?>
+		<li><code><?php echo esc_html( rawurldecode( basename( strtok( $wpl_pic['url'], '?' ) ) ) ); ?></code>: <?php echo intval( $wpl_pic['width'] ) . ' x ' . intval( $wpl_pic['height'] ); ?> px &rarr; <?php echo intval( $wpl_pic['new_width'] ) . ' x ' . intval( $wpl_pic['new_height'] ); ?> px</li>
+		<?php endforeach; ?>
+	</ul>
+</div>
+<?php endif; ?>
+
 <div id="wpl_preview_header">
 
 	<table width="100%" cellspacing="0" cellpadding="0">

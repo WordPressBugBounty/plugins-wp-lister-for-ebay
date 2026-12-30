@@ -172,7 +172,7 @@ class ProductWrapper {
 
 
             /**
-             * Commenting out this block below in favor of the code block above which is from fixitutils (fixitpowertools-uk.co.uk) #51487
+             * Commenting out this block below in favor of the code block above #51487
              */
             /*if ( is_callable( array( $product, 'get_bundle_stock_quantity' ) ) ) {
                 $total_stock = $product->get_bundle_stock_quantity(); // Get available bundle stock quantity #48750
@@ -1174,6 +1174,129 @@ class ProductWrapper {
 
 		$ids = array_values( array_filter( array_map( 'intval', (array) $variation->get_gallery_image_ids() ) ) );
 		return empty( $ids ) ? false : $ids;
+	}
+
+	/**
+	 * Every gallery image of a single variation, from all variation gallery sources WP-Lister
+	 * knows, merged in this order and without duplicates - or false if there are none (#74509).
+	 *
+	 * 1. WooCommerce Additional Variation Images extension meta, if the extension is active
+	 * 2. variation_image_gallery     - WooThumbs up to 4.4.x / Additional Variation Images Gallery
+	 * 3. rtwpvg_images               - Variation Images Gallery for WooCommerce (RTWPVG)
+	 * 4. the variation's own gallery - WooCommerce core (WC 11.1+), WooThumbs 4.5+ / 5.x
+	 *    (_product_image_gallery on the VARIATION post, read through get_gallery_image_ids())
+	 *
+	 * Keys 2 and 3 are read only while the plugin that writes them is installed, i.e. its folder
+	 * exists in wp-content/plugins, active or not (see variationGalleryPluginInstalled()). Data an
+	 * uninstalled plugin left behind is therefore not sent to eBay. Deliberately NOT gated on the
+	 * plugins' class names: WooThumbs has renamed its main class before (JCKWooThumbs ->
+	 * Iconic_WooThumbs), and the combined variation path used to drop a gallery silently when the
+	 * class check failed.
+	 *
+	 * Used for the combined listing (VariationSpecificPictureSet) and for split variations.
+	 * Filter wple_variation_gallery_image_ids - return an empty array to send no variation
+	 * gallery at all.
+	 *
+	 * @param int $variation_id
+	 * @return array|false attachment IDs
+	 */
+	static function getVariationGalleryImageIDs( $variation_id ) {
+		$ids     = array();
+		$sources = array();
+
+		if ( class_exists('WC_Additional_Variation_Images') ) {
+			$ext = get_post_meta( $variation_id, '_wc_additional_variation_images', true );
+			if ( ! empty( $ext ) ) {
+				$ids       = array_merge( $ids, is_array( $ext ) ? $ext : explode( ',', $ext ) );
+				$sources[] = '_wc_additional_variation_images';
+			}
+		}
+
+		foreach ( array( 'variation_image_gallery', 'rtwpvg_images' ) as $meta_key ) {
+			if ( ! self::variationGalleryPluginInstalled( $meta_key ) ) continue;
+			$meta = get_post_meta( $variation_id, $meta_key, true );
+			if ( empty( $meta ) ) continue;
+			$ids       = array_merge( $ids, is_array( $meta ) ? $meta : explode( ',', $meta ) );
+			$sources[] = $meta_key;
+		}
+
+		$variation = function_exists('wc_get_product') ? wc_get_product( $variation_id ) : false;
+		if ( $variation && $variation->is_type('variation') && method_exists( $variation, 'get_gallery_image_ids' ) ) {
+			$native = (array) $variation->get_gallery_image_ids();
+			if ( ! empty( $native ) ) {
+				$ids       = array_merge( $ids, $native );
+				$sources[] = 'variation gallery';
+			}
+		}
+
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
+		$ids = apply_filters( 'wple_variation_gallery_image_ids', $ids, $variation_id );
+
+		if ( empty( $ids ) || ! is_array( $ids ) ) return false;
+
+		WPLE()->logger->info( "variation gallery of #$variation_id: " . count( $ids ) . " image(s) from " . implode( ', ', $sources ) );
+		return array_values( $ids );
+	}
+
+	/**
+	 * Is the plugin that writes this legacy variation gallery meta key installed? True when a
+	 * matching folder exists in the plugins directory, whether the plugin is active or not (#74509).
+	 *
+	 *   variation_image_gallery - WooThumbs (old versions): iconic-woothumbs, jck-woothumbs, woothumbs, ...
+	 *   rtwpvg_images           - Variation Images Gallery for WooCommerce (RTWPVG), free and pro
+	 *
+	 * @param string $meta_key
+	 * @return bool
+	 */
+	static function variationGalleryPluginInstalled( $meta_key ) {
+		$patterns = array(
+			'variation_image_gallery' => array( '*woothumbs*' ),
+			'rtwpvg_images'           => array( 'woo-product-variation-gallery*' ),
+		);
+		if ( empty( $patterns[ $meta_key ] ) ) return false;
+
+		$plugin_dir = defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : ( defined( 'WP_CONTENT_DIR' ) ? WP_CONTENT_DIR . '/plugins' : '' );
+		if ( ! $plugin_dir ) return false;
+
+		foreach ( $patterns[ $meta_key ] as $pattern ) {
+			$found = glob( $plugin_dir . '/' . $pattern, GLOB_ONLYDIR );
+			if ( ! empty( $found ) ) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * The variation gallery (see getVariationGalleryImageIDs()) as encoded image URLs in the
+	 * configured image size. Attachments without a file are skipped, and so is every URL that is
+	 * already in $exclude (typically the variation's main image) or earlier in the list.
+	 *
+	 * @param int   $variation_id
+	 * @param array $exclude URLs not to repeat
+	 * @param int   $limit   max. number of URLs to return, 0 = no limit
+	 * @return array
+	 */
+	static function getVariationGalleryImageURLs( $variation_id, $exclude = array(), $limit = 0 ) {
+		$ids = self::getVariationGalleryImageIDs( $variation_id );
+		if ( ! $ids ) return array();
+
+		$size = get_option( 'wplister_default_image_size', 'full' );
+		$seen = array_filter( (array) $exclude );
+		$urls = array();
+		foreach ( $ids as $attachment_id ) {
+			$src = wp_get_attachment_image_src( $attachment_id, $size );
+			if ( empty( $src[0] ) ) continue;
+
+			$url = wple_encode_url( $src[0] );
+			if ( in_array( $url, $seen ) ) continue;
+
+			if ( $limit && count( $urls ) >= $limit ) {
+				WPLE()->logger->info( "variation gallery of #$variation_id: limit of $limit reached, skipping $url" );
+				continue;
+			}
+			$seen[] = $url;
+			$urls[] = $url;
+		}
+		return $urls;
 	}
 
 

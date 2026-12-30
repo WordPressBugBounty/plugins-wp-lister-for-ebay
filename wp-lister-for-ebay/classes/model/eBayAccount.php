@@ -49,14 +49,12 @@ class WPLE_eBayAccount extends WPL_Core {
 			$this->id = $id;
 			
 			$account = $this->getAccount( $id );
-			if ( ! $account ) return false; // this doesn't actually return an empty object - why?
+			if ( ! $account ) return;
 
 			// load data into object		
 			foreach( $account AS $key => $value ){
 			    $this->$key = $value;
 			}
-
-			return $this;
 		}
 
 	}
@@ -418,13 +416,13 @@ class WPLE_eBayAccount extends WPL_Core {
      *
      * If token is expired or $force is TRUE, the new token is returned. Otherwise, FALSE is returned
      *
-     * After a failed request no new one is sent for a while, not even with $force: 10 minutes if the
-     * refresh token was refused, 1 minute from the second connection or server error in a row.
-     * The pause belongs to one refresh token, so a reconnected account can mint at once.
+     * A refresh token that eBay rejected with invalid_grant is not retried on every call any
+     * more: WPLE_TokenHealth allows one probe per 24 h (and backs off on transient errors).
+     * $ignore_backoff is for an explicit user action (Tools > check token), never for cron.
      *
      * @param int $account_id
      * @param bool $force
-     * @param bool $ignore_backoff for an explicit user action (Tools > check token), never for cron
+     * @param bool $ignore_backoff
      * @return bool|string
      * @throws Exception
      */
@@ -448,14 +446,16 @@ class WPLE_eBayAccount extends WPL_Core {
 
 	        WPLE()->logger->info('Now: '. $current_date .' / expiry: '. $token_expiry );
 	        if ( $force || gmdate('U' )+120 >= strtotime( $account->oauth_token_expiry ) ) {
-	            $pause_key = 'wple_mint_pause_'. $account_id .'_'. substr( hash( 'sha256', (string) $account->refresh_token ), 0, 12 );
-	            if ( ! $ignore_backoff && get_transient( $pause_key ) ) {
-	                WPLE()->logger->info( 'Token requests for account #'. $account_id .' are paused after a failed attempt. Not minting a new token.' );
-	                self::showMintPausedMessage( $account );
+	            // access token is expired - generate a new one
+	            if ( ! $ignore_backoff && ! WPLE_TokenHealth::mayAttempt( $account_id, $account->refresh_token ) ) {
+	                $health = WPLE_TokenHealth::get( $account_id );
+	                WPLE()->logger->info( sprintf( 'Not minting a token for account #%d: %s, next attempt %s UTC',
+	                    $account_id,
+	                    $health['status'] === 'dead' ? 'eBay rejected the refresh token (invalid_grant) - account needs reconnect' : 'backing off after a transient error',
+	                    gmdate( 'Y-m-d H:i:s', $health['next_attempt'] ) ) );
 	                return false;
 	            }
 
-	            // access token is expired - generate a new one
 	            WPLE()->logger->info('Token is expired or about to expire. Minting a new one.');
 	            $token_data = EbayController::getOAuthAccessToken( $account->refresh_token, $account->sandbox_mode, true );
 
@@ -472,52 +472,25 @@ class WPLE_eBayAccount extends WPL_Core {
                     $account->oauth_token_expiry = $ebay_account->oauth_token_expiry;
 
                     set_transient( 'wple_minting_failures_'. $account_id, 0 );
-                    delete_transient( $pause_key );
+                    WPLE_TokenHealth::recordSuccess( $account_id );
 
                     return $token_data->access_token;
                 } else {
                     $failures++;
                     set_transient( 'wple_minting_failures_'. $account_id, $failures );
 
-                    // a single connection or server error may be retried at once
-                    $pause = self::isRefreshTokenRefused( EbayController::$last_token_error ) ? 600 : ( $failures > 1 ? 60 : 0 );
-                    if ( $pause ) {
-                        set_transient( $pause_key, 1, $pause );
-                        WPLE()->logger->error( 'Could not mint a token for account #'. $account_id .'. Next attempt in '. $pause .' seconds.' );
-                    }
+                    $err = EbayController::$last_token_error;
+                    WPLE_TokenHealth::recordFailure(
+                        $account_id,
+                        $account->refresh_token,
+                        is_array( $err ) ? $err['http'] : 0,
+                        is_array( $err ) ? $err['body'] : ''
+                    );
                 }
             }
         }
 
 	    return false;
-    }
-
-    /**
-     * TRUE if the token service (403) or eBay (invalid_grant) refused the refresh token itself.
-     * The token service answers 400 for other eBay errors, too, so the status alone is not enough.
-     *
-     * @param array|null $error EbayController::$last_token_error
-     * @return bool
-     */
-    private static function isRefreshTokenRefused( $error ) {
-        if ( ! $error ) return false;
-        if ( $error['http'] == 403 ) return true;
-
-        return in_array( $error['http'], array( 400, 401 ) )
-            && ( stripos( $error['body'], 'invalid_grant' ) !== false || stripos( $error['body'], 'refresh token is invalid' ) !== false );
-    }
-
-    // tell the user why eBay calls fail during a pause - once per account and request
-    private static function showMintPausedMessage( $account ) {
-        static $shown = array();
-        if ( isset( $shown[ $account->id ] ) ) return;
-        $shown[ $account->id ] = true;
-
-        wple_show_message( sprintf(
-            /* translators: %s: eBay account title */
-            __( 'WP-Lister could not renew the access to your eBay account "%s" and will try again in a few minutes. If this message does not go away, please go to Settings > Accounts, edit the account and connect it with eBay again.', 'wp-lister-for-ebay' ),
-            wple_esc_data( $account->title )
-        ), 'error' );
     }
 
 

@@ -350,12 +350,24 @@ class WpLister_Product_MetaBox {
             $actual_category_id = $profile_data->details->ebay_category_1_id;
         }
 
-		if ( in_array( $actual_category_id, EbayCategoriesModel::getTradingCardsCategories() ) ) {
-            $condition_descriptions = EbayCategoriesModel::getTradingCardsConditionDescriptions();
-            $available_condition_descriptions = $condition_descriptions[ $actual_category_id ] ?? [];
-            $descriptors = EbayCategoriesModel::getTradingCardsDescriptorFields();
+		if ( EbayCategoriesModel::categoryUsesConditionDescriptors( $actual_category_id, $wpl_site_id, $wpl_account_id ) ) {
+            // generic, metadata-driven renderer (build-order step 2b) - see
+            // EbayCategoriesModel::getConditionDescriptorFieldsForCategory(). The gate above is
+            // the same one ProfilesPage/ItemBuilderModel use (#77642: card list as floor, plus
+            // categories with stored eBay descriptor data). 'values' is always an array, never null, so
+            // "array(...) + (...)" below cannot repeat the PHP 8 "array + null" fatal that the
+            // old category-keyed grader_ids[$actual_category_id] produced for any category
+            // outside the hard-coded three.
+            $render_fields = EbayCategoriesModel::getConditionDescriptorFieldsForCategory( $actual_category_id, $wpl_site_id, $wpl_account_id );
+            $available_condition_descriptions = $render_fields['condition_4000']['values'] ?? [];
 
             $available_condition_descriptions = array('' => __( '-- use profile setting --', 'wp-lister-for-ebay' )) + $available_condition_descriptions;
+
+            // 3.8.18 - eBay data missing: say so instead of rendering silently (static list or empty)
+            $fallback_message = EbayCategoriesModel::getConditionDescriptorFallbackMessage( $render_fields['fallback'] ?? false );
+            if ( $fallback_message ) {
+                echo '<p class="form-field" style="color:#b32d2e;"><span class="dashicons dashicons-warning"></span> ' . esc_html( $fallback_message ) . '</p>';
+            }
 
             woocommerce_wp_select( array(
                 'id' 			=> 'wpl_ebay_condition_description',
@@ -369,7 +381,7 @@ class WpLister_Product_MetaBox {
                 'id' 			=> 'wpl_ebay_professional_grader',
                 'class'         => 'select short wple_descriptor_field',
                 'label' 		=> __( 'Professional Grader', 'wp-lister-for-ebay' ),
-                'options' 		=> array('' => __( '-- use profile setting --', 'wp-lister-for-ebay' )) + $descriptors[ 27501 ]['grader_ids'][$actual_category_id],
+                'options' 		=> array('' => __( '-- use profile setting --', 'wp-lister-for-ebay' )) + ( $render_fields['condition_2750']['professional_grader']['values'] ?? [] ),
                 'value'			=> get_post_meta( $post->ID, '_ebay_professional_grader', true )
             ) );
 
@@ -377,9 +389,20 @@ class WpLister_Product_MetaBox {
 				'id' 			=> 'wpl_ebay_grade',
 				'class'         => 'select short wple_descriptor_field',
 				'label' 		=> __( 'Grade', 'wp-lister-for-ebay' ),
-				'options' 		=> array('' => __( '-- use profile setting --', 'wp-lister-for-ebay' )) + $descriptors[ 27502 ]['grade_ids'],
+				'options' 		=> array('' => __( '-- use profile setting --', 'wp-lister-for-ebay' )) + ( $render_fields['condition_2750']['grade']['values'] ?? [] ),
 				'value'			=> get_post_meta( $post->ID, '_ebay_grade', true )
 			) );
+
+			// 3.8.18 - coins: "Numerical grade" (descriptor 4); not shown for categories without it (cards)
+			if ( ! empty( $render_fields['condition_2750']['numerical_grade']['values'] ) ) {
+				woocommerce_wp_select( array(
+					'id' 			=> 'wpl_ebay_numerical_grade',
+					'class'         => 'select short wple_descriptor_field',
+					'label' 		=> __( 'Numerical Grade', 'wp-lister-for-ebay' ),
+					'options' 		=> array('' => __( '-- use profile setting --', 'wp-lister-for-ebay' )) + $render_fields['condition_2750']['numerical_grade']['values'],
+					'value'			=> get_post_meta( $post->ID, '_ebay_numerical_grade', true )
+				) );
+			}
 
 			woocommerce_wp_text_input( array(
 				'id' 			=> 'wpl_ebay_certification_number',
@@ -573,6 +596,7 @@ class WpLister_Product_MetaBox {
                     jQuery("p.wpl_ebay_condition_description_field").hide();
                     jQuery("p.wpl_ebay_professional_grader_field").hide();
                     jQuery("p.wpl_ebay_grade_field").hide();
+                    jQuery("p.wpl_ebay_numerical_grade_field").hide();
                     jQuery("p.wpl_ebay_certification_number_field").hide();
                     console.log(jQuery(this).val());
                     switch (jQuery(this).val()) {
@@ -580,6 +604,7 @@ class WpLister_Product_MetaBox {
                             jQuery("p.wpl_ebay_condition_description_field").hide();
                             jQuery("p.wpl_ebay_professional_grader_field").show();
                             jQuery("p.wpl_ebay_grade_field").show();
+                            jQuery("p.wpl_ebay_numerical_grade_field").show();
                             jQuery("p.wpl_ebay_certification_number_field").show();
                         break;
 
@@ -587,6 +612,7 @@ class WpLister_Product_MetaBox {
                             jQuery("p.wpl_ebay_condition_description_field").show();
                             jQuery("p.wpl_ebay_professional_grader_field").hide();
                             jQuery("p.wpl_ebay_grade_field").hide();
+                            jQuery("p.wpl_ebay_numerical_grade_field").hide();
                             jQuery("p.wpl_ebay_certification_number_field").hide();
                         break;
                     }
@@ -673,6 +699,14 @@ class WpLister_Product_MetaBox {
 			'label' 		=> __( 'Hide from eBay', 'wp-lister-for-ebay' ),
 			'description' 	=> __( 'Hide this product from the list of products currently not listed on eBay.', 'wp-lister-for-ebay' ),
 			'value' 		=> get_post_meta( $post->ID, '_ebay_hide_from_unlisted', true )
+		) );
+
+		// #74553
+		woocommerce_wp_checkbox( array(
+			'id'    		=> 'wpl_ebay_exclude_auto_updates',
+			'label' 		=> __( 'No automatic updates', 'wp-lister-for-ebay' ),
+			'description' 	=> __( 'Do not send automatic updates for this product to eBay: no background revisions, no automatic stock or price updates, also not after orders. Changes are sent only when you revise the listing yourself, so eBay stock is no longer kept in sync automatically.', 'wp-lister-for-ebay' ),
+			'value' 		=> get_post_meta( $post->ID, '_ebay_exclude_auto_updates', true )
 		) );
 
 		woocommerce_wp_checkbox( array(
@@ -1402,7 +1436,7 @@ class WpLister_Product_MetaBox {
 						jQuery('table.ebay_item_compatibility_table').append('<tr></tr>');
 						for (var i = default_headers.length - 1; i >= 0; i--) {
 							var col_name = default_headers[i];
-							jQuery('table.ebay_item_compatibility_table tr:first').prepend('<th>'+jQuery.trim(col_name)+'</th>');
+							jQuery('table.ebay_item_compatibility_table tr:first').prepend('<th>'+col_name.trim()+'</th>');
 							jQuery('table.ebay_item_compatibility_table tr:last' ).prepend('<td>Enter '+col_name+'...</td>');
 						};
 						jQuery('table.ebay_item_compatibility_table tr:first').append('<th>'+'Notes'+'</th>');
@@ -1669,6 +1703,14 @@ class WpLister_Product_MetaBox {
 
         <p>This section is only applicable if you are shipping to EU and NI buyers.</p>
 
+        <?php
+        // Marker so save_meta_box() can tell "this form was rendered and submitted
+        // with nothing selected" apart from "this form was never rendered at all"
+        // (Quick Edit, bulk edit, REST, or another plugin calling wp_update_post).
+        // Only when this is present may an absent multi-select key be read as "clear it".
+        ?>
+        <input type="hidden" name="wpl_e2e_gpsr_form_present" value="1" />
+
         <p class="form-field wpl_ebay_gpsr_enabled_field ">
             <label for="wpl-text-gpsr-enabled" class="text_label">
 			    <?php echo __( 'Enable GPSR', 'wp-lister-for-ebay' ); ?>
@@ -1791,6 +1833,7 @@ class WpLister_Product_MetaBox {
 			    <?php echo __( 'Signal Word', 'wp-lister-for-ebay' ); ?>
             </label>
             <select id="wpl-text-gpsr_hazmat_signalword" name="wpl_e2e_gpsr_hazmat_signalword" class="wple_chosen_select" >
+                <option <?php selected( $item_details['gpsr_hazmat_signalword'] ?? '', '' ); ?> value=""><?php echo __( '-- none --', 'wp-lister-for-ebay' ); ?></option>
 			    <?php
                 $signal_words = $hazardous_materials_labels['signal_words'] ?? [];
 			    foreach ( (array)$signal_words as $signal_word ):
@@ -1875,6 +1918,7 @@ class WpLister_Product_MetaBox {
                 <label class="text_label"><?php _e( 'Select a Manufacturer', 'wp-lister-for-ebay'); ?></label>
                 <select id="wpl-text-gpsr_manufacturer" name="wpl_e2e_gpsr_manufacturer" class="wple_chosen_select" style="width:40%;">
                     <optgroup label="Saved Manufacturers">
+                        <option value=""><?php esc_attr_e( '-- use profile setting --', 'wp-lister-for-ebay' ); ?></option>
                         <?php foreach ( $manufacturers as $manufacturer ): ?>
                             <option <?php selected( $manufacturer->getId(), $item_details['gpsr_manufacturer'] ?? '' ); ?> value="<?php esc_attr_e( $manufacturer->getId() ); ?>"><?php esc_attr_e( $manufacturer->getCompany() .' - '. $manufacturer->getCity() ); ?></option>
                         <?php endforeach; ?>
@@ -2324,6 +2368,7 @@ class WpLister_Product_MetaBox {
 		$wpl_ebay_professional_grader	= wple_clean( $_POST['wpl_ebay_professional_grader'] ?? '' );
 		$wpl_ebay_grade	                = wple_clean( $_POST['wpl_ebay_grade'] ?? '' );
 		$wpl_ebay_certification_number  = wple_clean( $_POST['wpl_ebay_certification_number'] ?? '' );
+		$wpl_ebay_numerical_grade       = wple_clean( $_POST['wpl_ebay_numerical_grade'] ?? '' );
 		$wpl_ebay_auction_type          = wple_clean( @$_POST['wpl_ebay_auction_type'] );
 		$wpl_ebay_listing_duration      = wple_clean( @$_POST['wpl_ebay_listing_duration'] );
 		$wpl_ebay_start_price           = wple_clean( @$_POST['wpl_ebay_start_price'] );
@@ -2371,6 +2416,7 @@ class WpLister_Product_MetaBox {
 		update_post_meta( $post_id, '_ebay_professional_grader', $wpl_ebay_professional_grader );
 		update_post_meta( $post_id, '_ebay_grade', $wpl_ebay_grade );
 		update_post_meta( $post_id, '_ebay_certification_number', $wpl_ebay_certification_number );
+		update_post_meta( $post_id, '_ebay_numerical_grade', $wpl_ebay_numerical_grade );
 		update_post_meta( $post_id, '_ebay_listing_duration', $wpl_ebay_listing_duration );
 		update_post_meta( $post_id, '_ebay_auction_type', $wpl_ebay_auction_type );
 		update_post_meta( $post_id, '_ebay_start_price', $wpl_ebay_start_price );
@@ -2383,6 +2429,7 @@ class WpLister_Product_MetaBox {
 		update_post_meta( $post_id, '_ebay_brand', $wpl_ebay_brand );
 		update_post_meta( $post_id, '_ebay_epid', $wpl_ebay_epid );
 		update_post_meta( $post_id, '_ebay_hide_from_unlisted', $wpl_ebay_hide_from_unlisted );
+		update_post_meta( $post_id, '_ebay_exclude_auto_updates', wple_clean( $_POST['wpl_ebay_exclude_auto_updates'] ?? '' ) ); // #74553
 		update_post_meta( $post_id, '_ebay_category_1_id', $wpl_ebay_category_1_id );
 		update_post_meta( $post_id, '_ebay_category_2_id', $wpl_ebay_category_2_id );
 		update_post_meta( $post_id, '_ebay_store_category_1_id', $wpl_store_category_1_id );
@@ -2568,15 +2615,49 @@ class WpLister_Product_MetaBox {
 			'gpsr_responsible_persons_4_email',
 		];
 
+        // '' is the stored form of "-- use profile setting --" (see Listing::isGpsrEnabled()), so the
+        // wipe below must never touch the switch itself - blanking it turns an explicit "No" into
+        // "ask the profile", and a profile with GPSR on keeps the product enabled. #74542
+        $gpsr_enabled = isset( $_POST['wpl_e2e_gpsr_enabled'] ) ? wple_clean( $_POST['wpl_e2e_gpsr_enabled'] ) : '';
+
+        // Multi-select fields actually rendered by showGpsrForm() as
+        // <select multiple name="wpl_e2e_{field}[]">. A browser sends NOTHING for
+        // these when every option is deselected, so isset() alone can never see
+        // "user cleared this" - it looks identical to "field not submitted at all".
+        // NOTE: gpsr_documents is intentionally excluded - it is managed via AJAX
+        // (see WPL_AjaxHandler.php) and has no [] select in this form, so treating
+        // its absence here as "clear" would wipe it on every single GPSR save.
+        $gpsr_multiselect_fields = [
+            'gpsr_hazmat_pictograms',
+            'gpsr_hazmat_statements',
+            'gpsr_product_safety_pictograms',
+            'gpsr_product_safety_statements',
+            'gpsr_responsible_persons',
+        ];
+
+        // Only present when showGpsrForm() actually rendered (and was submitted as
+        // part of) this product's edit screen - never set on Quick Edit, bulk edit,
+        // REST updates, or any other code path that calls wp_update_post() without
+        // going through this metabox. Gates the "absent means empty" rule below so
+        // those other save paths can never wipe existing GPSR data.
+        $gpsr_form_present = isset( $_POST['wpl_e2e_gpsr_form_present'] );
+
         foreach ( $gpsr_fields as $key ) {
             if ( isset( $_POST['wpl_e2e_'. $key ] ) ) {
 	            $value = wple_clean( @$_POST['wpl_e2e_'. $key] );
 
-                // If Enable GPSR is not set to YES, remove all product-level GPSR data
-                if ( $_POST['wpl_e2e_gpsr_enabled'] != 1 ) {
+                // Only an explicit "No" clears the product-level GPSR data. "-- use profile setting --"
+                // must keep it: the profile can still switch GPSR on, and these fields are the
+                // product's overrides for exactly that case.
+                if ( 'gpsr_enabled' !== $key && '0' === (string) $gpsr_enabled ) {
                     $value = '';
                 }
                 update_post_meta( $post_id, '_ebay_'. $key, $value );
+            } elseif ( $gpsr_form_present && in_array( $key, $gpsr_multiselect_fields, true ) ) {
+                // The form was submitted and this is a known multi-select field,
+                // but the key is missing from $_POST - that means it was rendered
+                // with zero options selected. Persist the clear.
+                update_post_meta( $post_id, '_ebay_'. $key, '' );
             }
         }
 

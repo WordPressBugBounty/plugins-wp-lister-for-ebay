@@ -2,6 +2,23 @@
 
 class WPL_Setup extends WPL_Core {
 	
+	/**
+	 * Without WooCommerce our pages stop with a PHP fatal error (WC_VERSION, WC_PLUGIN_FILE, WC()).
+	 * Show what is missing instead. Runs on admin_init, before a page loads its scripts and settings.
+	 */
+	public static function stopPageWithoutWooCommerce() {
+		$page = isset( $_GET['page'] ) && is_string( $_GET['page'] ) ? $_GET['page'] : '';
+		if ( class_exists( 'WooCommerce', false ) || wp_doing_ajax() || is_network_admin() || ! preg_match( '/^wplister(-|$)/', $page ) ) {
+			return;
+		}
+
+		wp_die(
+			'<h1>' . esc_html__( 'WooCommerce is not active', 'wp-lister-for-ebay' ) . '</h1><p>' . esc_html__( 'WP-Lister for eBay needs WooCommerce. Your listings, orders and settings are still there. Please activate WooCommerce and open this page again.', 'wp-lister-for-ebay' ) . '</p>',
+			esc_html__( 'WooCommerce is not active', 'wp-lister-for-ebay' ),
+			array( 'response' => 200, 'link_url' => admin_url( 'plugins.php' ), 'link_text' => __( 'Go to the Plugins page', 'wp-lister-for-ebay' ) )
+		);
+	}
+
 	// check if setup is incomplete and display next step
 	public function checkSetup( $page = false ) {
 		global $pagenow;
@@ -145,8 +162,8 @@ class WPL_Setup extends WPL_Core {
 			}
 		}
 
-		// db upgrade
-		WPLE_UpgradeHelper::upgradeDB();
+		// db upgrade (same steps as upgradeDB(), but under the lock - an init or cron request may be upgrading right now)
+		WPLE_UpgradeHelper::maybe_upgrade_db();
 
 		// check token expiration date
 		self::checkToken();
@@ -451,7 +468,7 @@ class WPL_Setup extends WPL_Core {
 
 			$response = WPLEUP()->check_for_new_version( false );
 
-			if ( ! $response->new_version ) return false;
+			if ( ! is_object( $response ) || empty( $response->new_version ) ) return false;
 
 			return true;
 		}
@@ -609,25 +626,29 @@ class WPL_Setup extends WPL_Core {
             $download = true;
         }
 
+        // the last request failed: wait an hour instead of trying on every page load
+        if ( get_transient( 'wple_announcements_failed' ) ) {
+            $download = false;
+        }
+
         if ( $download ) {
             update_option( 'wple_last_announcement_check', $now );
 
-            $endpoint = 'http://update.wplister.com/beta/wple-announcements.php';
+            $endpoint = 'https://update.wplister.com/beta/wple-announcements.php';
             //$endpoint = 'https://lab.devel/wpla-announcements.php';
+            $data_stored = $data;
             $data = array(
                 'wc'    => defined( 'WC_VERSION' ) ? WC_VERSION : '',
                 'wp'    => get_bloginfo( 'version' ),
                 'wple'  => WPLE_PLUGIN_VERSION
             );
             $endpoint .= '?'. http_build_query( $data );
-            $result = wp_remote_get( $endpoint, array(
-                    'sslverify'     => false,
-                )
-            );
+            $result = wp_remote_get( $endpoint, array( 'sslverify' => true ) );
 
             if ( is_wp_error( $result ) ) {
                 WPLE()->logger->error( 'Error fetching announcements: '. $result->get_error_message() . '('. $result->get_error_code() .')' );
-                return false;
+                set_transient( 'wple_announcements_failed', 1, HOUR_IN_SECONDS );
+                return $data_stored; // keep showing what we have
             }
 
             $data = json_decode( wp_remote_retrieve_body( $result ) );
@@ -668,39 +689,15 @@ class WPL_Setup extends WPL_Core {
 
 	// check if all database tables exist
 	public function checkDatabaseTables( $page ) {
-		global $wpdb;
 
 		if ( $page != 'settings' ) return;
-		if ( 0 == get_option('wplister_db_version', 0) ) return;
 
-		$required_tables = array(
-		    'ebay_accounts',
-		    'ebay_auctions',
-		    'ebay_categories',
-		    'ebay_jobs',
-		    'ebay_log',
-		    'ebay_messages',
-		    'ebay_orders',
-		    'ebay_payment',
-		    'ebay_profiles',
-		    'ebay_shipping',
-		    'ebay_sites',
-		    'ebay_store_categories',
-		    'ebay_transactions',
-		);
+		// not installed yet, or the upgrade has not finished: it creates tables itself
+		if ( get_option('wplister_db_version', 0) < WPLE_UpgradeHelper::DB_VERSION ) return;
 
-		$tables  = $wpdb->get_col('show tables like "'.$wpdb->prefix.'ebay%" ');
-		$missing = array();
-
-		foreach ($required_tables as $tablename ) {
-			if ( ! in_array( $wpdb->prefix.$tablename, $tables ) ) {
-				// wple_show_message( 'Missing database table: ' . $tablename, 'error' );
-				$missing[] = $tablename;
-			}
-		}
-
+		$missing = WPLE_MissingTables::get_missing();
 		if ( ! empty($missing) ) {
-			wple_show_message( '<b>Error: The following table(s) are missing in your database: ' . join(', ', $missing) . '</b><br><!br>Please contact support or reinstall WP-Lister from scratch, by enabling the "Uninstall on deactivation" option on the <href="admin.php?page=wplister-settings&tab=advanced">advanced setting page</a>, then deactivate the plugin and activate it again.', 'error' );
+			wple_show_message( WPLE_MissingTables::get_message( $missing ), 'error' );
 		}
 
 	} // checkDatabaseTables()

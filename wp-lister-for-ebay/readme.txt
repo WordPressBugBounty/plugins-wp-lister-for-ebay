@@ -2,8 +2,9 @@
 Contributors: wp-lab
 Tags: ebay, woocommerce, products, export
 Requires at least: 6.2
-Tested up to: 7.1
-Stable tag: 3.8.17.7
+Tested up to: 7.2
+Requires PHP: 7.4
+Stable tag: 3.8.22
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -62,7 +63,7 @@ Yes, it does.
 
 = What are the requirements to run WP-Lister? =
 
-WP-Lister requires a decent version of WordPress (4.2+) with WooCommerce (3.0+) installed. Your server should run on Linux and have PHP 5.6 or better with cURL support.
+WP-Lister requires WordPress 6.2 or better with WooCommerce 6.0 or better installed. Your server should run on Linux and have PHP 7.4 or better with cURL support.
 
 Please check out the [list of incompatible hosting providers](https://docs.wplab.com/article/8-wp-lister-for-ebay-requirements) as well. If your provider is on that list, we will not be able to provide any kind of support.
 
@@ -102,6 +103,50 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 6. Template Editor
 
 == Changelog ==
+= 3.8.22 - 2026-12-30 =
+This release brings WP-Lister Lite up to date with WP-Lister for eBay 3.8.22.
+
+* Security: improved handling of old log files. Please update as soon as possible.
+* Security: The account page no longer shows the saved eBay token. All connections to eBay and to our servers now check the server certificate.
+* Requirements: PHP 7.4, WordPress 6.2 and WooCommerce 6.0. On older PHP versions the plugin now shows a notice and does not load.
+
+Stock:
+
+* Fix: Listings of products with "Manage stock" off no longer end while the product is "In stock" in WooCommerce. The stock status decides now. Without a stock number, WP-Lister can't refill the quantity on eBay: set a fixed quantity in the profile or turn on "Manage stock".
+* Please note: Many listings can end at once when you apply a profile to published listings or import a catalogue. This affects products that are sold out in WooCommerce ("Out of stock", 0 or at the threshold) but still for sale on eBay. The plugin update alone does not end listings, except those that were already waiting to be updated on eBay.
+* Fix: Simple products and variations that reach WooCommerce's "Out of stock threshold" no longer stay for sale on eBay, if you use that setting and no fixed quantity. Listings that end this way are not relisted automatically after restocking.
+* Backorders don't count as stock on eBay: a sold out simple product ends there. Turn on Out Of Stock Control to keep sold out listings at 0 instead.
+* Fix: Saving the eBay account no longer switches off Out Of Stock Control.
+* Fix: Stock updates work again after eBay has removed a sold out variation (error 21916799). When it is back in stock, the whole listing is sent, including title, description and pictures, also for locked listings.
+* Fix: After a connection error, an update in the background is sent again automatically.
+* New: Products have a "No automatic updates" option (Edit Product > Advanced eBay Options).
+
+Listings:
+
+* Changed: Publishing now asks for confirmation first, because eBay may charge fees.
+* New: Condition fields for coins and other categories for which eBay asks for condition details.
+* New: Pictures smaller than 500 px are sent to eBay as an enlarged copy. You can switch this off under Settings > Advanced.
+* New: The Listings page has a "Duplicates" view, and the search finds listings by SKU, UPC, EAN or GTIN.
+* Fix: Revising listings with variations no longer fails when an attribute was renamed, a variation was removed or eBay already holds an MPN (errors 21916664, 21916585, 21916587).
+* Fix: An automatic update no longer removes all but the first picture from a live eBay listing.
+* Fix: The daily clean-up no longer deletes archived Good 'Til Cancelled listings.
+* Fix: Product images on the Listings page have the right size again (WordPress 7.1).
+* Fix: Removed GPSR statements and pictograms stay removed.
+
+eBay connection and settings:
+
+* New: A notice tells you when eBay has disconnected an account, or when an account should be reconnected to grant newer permissions. Please use "Connect with eBay" and do not delete the account.
+* Changed: Site and shipping details now come from newer eBay interfaces, because eBay switches the old ones off in 2027. If eBay returns nothing, your stored details are kept.
+* Changed: Deactivating the plugin no longer deletes data. If the setting "Uninstall" is on, the data is removed only when you delete the plugin, and only if no other copy of WP-Lister for eBay is installed.
+* Changed: A site that matches the "Staging site pattern" no longer sends any automatic updates to eBay. If it is not clear whether your site is a staging copy, WP-Lister asks you.
+* Fix: With WooCommerce switched off, the WP-Lister pages no longer stop with a PHP error.
+* Tested with WordPress 7.2 and WooCommerce 11.4.
+
+Known issues:
+
+* The last variation can stay for sale if all sell out at once and Out Of Stock Control is off. The same can happen to a sold out variation of a locked listing with a fixed quantity.
+* When a scheduled WooCommerce sale starts or ends, eBay may keep the old price (WooCommerce 10.5+). Workaround: select the listings and run "Revise items", "Re-apply profile" and "Revise items" again, one after the other.
+
 = 3.8.17.7 - 2026-12-28 =
 * Security: improved handling of old log files. Please update as soon as possible.
 

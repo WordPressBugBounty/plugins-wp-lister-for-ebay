@@ -27,6 +27,9 @@ class Listing {
 	const DURATION_DAYS_90 = 'Days_90';
 	const DURATION_GTC = 'GTC';
 
+	/** eBay accepts at most 24 pictures per listing. */
+	const MAX_PICTURES_PER_LISTING = 24;
+
 
 	protected $data = array(
 		'id' => 0,
@@ -75,6 +78,7 @@ class Listing {
 		'_ebay_professional_grader' => 'Professional Grader',
 		'_ebay_grade'   => 'Grade',
 		'_ebay_certification_number'    => 'Certification Number',
+		'_ebay_numerical_grade'         => 'Numerical Grade',
 		'_ebay_listing_duration'    => 'Listing Duration',
 		'_ebay_auction_type'    => 'Listing Type',
 		'_ebay_start_price' => 'Start Price',
@@ -451,6 +455,9 @@ class Listing {
 		$woocom_stock   = \ProductWrapper::getStock( $this->getProductId() );
 		WPLE()->logger->info( 'stock from ProductWrapper::getStock: '. $woocom_stock );
 
+		// "Manage stock" off and "Out of stock": a number that is still stored does not count
+		if ( false === \ListingsModel::isInStockWithoutNumber( $this->getProductId() ) ) $woocom_stock = 0;
+
 		// regard WooCommerce's Out Of Stock Threshold option - if enabled
 		if ( $out_of_stock_threshold = get_option( 'woocommerce_notify_no_stock_amount' ) ) {
 			if ( 1 == get_option( 'wplister_enable_out_of_stock_threshold' ) ) {
@@ -632,6 +639,20 @@ class Listing {
 	}
 
 	/**
+	 * Whether the listing profile allows a secondary category.
+	 *
+	 * A profile without a stored value counts as disabled: the profile form shows
+	 * "No" in that case (views/profile/edit_sidebar.php), and before 3.8.5 a missing
+	 * value also sent no secondary category. #78162
+	 *
+	 * @return bool
+	 */
+	public function isSecondaryCategoryEnabled() {
+		$profile_details = $this->getProfileDetails();
+		return ! empty( $profile_details['enable_secondary_category'] );
+	}
+
+	/**
 	 * @param int $product_id Used for getting categories based on mapping
 	 *
 	 * @return int
@@ -642,7 +663,7 @@ class Listing {
 		$found_category     = 0;
 
 		// Check if secondary category is disabled in profile settings
-		if ( isset( $profile_details['enable_secondary_category'] ) && $profile_details['enable_secondary_category'] == 0 ) {
+		if ( ! $this->isSecondaryCategoryEnabled() ) {
 			return 0;
 		}
 
@@ -783,7 +804,7 @@ class Listing {
 			$thumbnail_id = get_post_meta($product_id, '_thumbnail_id', true);
 			if ( 'ngg' == substr($thumbnail_id, 0, 3) ) {
 				$imageID   = str_replace('ngg-', '', $thumbnail_id);
-				$picture   = nggdb::find_image($imageID);
+				$picture   = \nggdb::find_image($imageID);
 				$image_url = $picture->imageURL;
 				WPLE()->logger->info( "NGG - image_url: " . print_r($image_url,1) );
 			}
@@ -825,11 +846,13 @@ class Listing {
 
 			$product_image_gallery = $this->getCustomImageGallery( $parent_id );
 
-			// check for additional variation images (WooCommerce Additional Variation Images Addon,
-			// or WooCommerce's native variation gallery since WC 11.1 #78119)
-			$additional_var_images = \ProductWrapper::getAdditionalVariationImageIDs( $product_id );
+			// check for additional variation images - every variation gallery source in one place:
+			// AVI extension, WooThumbs, RTWPVG and WooCommerce's native variation gallery #74509 #78119
+			$variation_main_image = \ProductWrapper::getImageURL( $product_id );
+			if ( empty( $variation_main_image ) ) $variation_main_image = $this->getPrimaryImage( $product_id, $allow_https );
+			$variation_gallery    = \ProductWrapper::getVariationGalleryImageURLs( $product_id, array( wple_encode_url( $variation_main_image ) ) );
 
-			if ( is_array( $additional_var_images ) ) {
+			if ( ! empty( $variation_gallery ) ) {
 				// Unset the $product_image_gallery and use the additional variation images instead #44939
 				if ( apply_filters( 'wple_exclusive_split_variation_gallery', true ) ) {
 					// clear the image gallery so the main product gallery doesn't get included in the split variation's
@@ -837,22 +860,15 @@ class Listing {
 					$images = array(); // #78119: native gallery URLs may already be in $images; the variation image goes first
 				} else {
 					// merge gallery with the parent product
-					$product_image_gallery = implode( ',', $additional_var_images) .','. $product_image_gallery;
+					$product_image_gallery = implode( ',', \ProductWrapper::getVariationGalleryImageIDs( $product_id ) ) .','. $product_image_gallery;
 				}
 
-				$size = get_option( 'wplister_default_image_size', 'full' );
-
 				// use the main variation image as the first/primary image
-				$images[] = \ProductWrapper::getImageURL( $product_id );
-				foreach ( $additional_var_images as $attachment_id ) {
-
-					// get URL from attachment ID
-
-					$large_image_url = wp_get_attachment_image_src( $attachment_id, $size );
-					$image_url = wple_encode_url( $large_image_url[0] );
+				if ( $variation_main_image && ! in_array( $variation_main_image, $images ) ) $images[] = $variation_main_image;
+				foreach ( $variation_gallery as $image_url ) {
+					if ( in_array( $image_url, $images ) ) continue;
 					$images[] = $image_url;
 					WPLE()->logger->info( "found additional variation image: ".$image_url );
-
 				}
 			}
 		}
@@ -865,7 +881,7 @@ class Listing {
 
 			$image_ids = explode(',', $product_image_gallery );
 			foreach ( $image_ids as $image_id ) {
-				$url = wp_get_attachment_url( $image_id );
+				$url = $this->getGalleryImageUrl( $image_id );
 				if ( $url && ! in_array($url, $images) ) $images[] = $url;
 			}
 
@@ -892,17 +908,90 @@ class Listing {
 
 		WPLE()->logger->debug( "getProductImagesURL( $product_id ) : " . print_r($results,1) );
 
-		$images = array();
-		foreach($results as $row) {
-			$url = wp_get_attachment_url( $row );
-			// $url = $row->guid ? $row->guid : wp_get_attachment_url( $row->id ); // disabled due to SSL issues #19164
-			$images[] = $url;
+		// support for WooCommerce 2.0 Product Gallery
+		if ( get_option( 'wplister_wc2_gallery_fallback','none' ) == 'none' ) {
+			return array(); // discard images if fallback is disabled
 		}
 
-		// support for WooCommerce 2.0 Product Gallery
-		if ( get_option( 'wplister_wc2_gallery_fallback','none' ) == 'none' ) $images = array(); // discard images if fallback is disabled
+		if ( empty( $results ) ) {
+
+			// No Product Gallery on this product - fall back to every image attached (uploaded)
+			// to it, as WooCommerce 1.x did. Settings > Advanced > Product Gallery has offered
+			// "use attached images if no Gallery found" all along, but the attachment lookup was
+			// lost when the gallery source became get_gallery_image_ids() for WooCommerce 3.0,
+			// so the option did nothing. #77247
+			$results = $this->getAttachedImageIds( $product_id );
+
+			// On a split variation the images are usually attached to the parent product, not
+			// to the variation - look there too, as getPrimaryImage() does for the main image.
+			if ( empty( $results ) ) {
+				$parent_id = wp_get_post_parent_id( $product_id );
+				if ( $parent_id && $parent_id != $product_id ) {
+					$results = $this->getAttachedImageIds( $parent_id );
+				}
+			}
+
+			if ( ! empty( $results ) ) {
+				WPLE()->logger->info( "no product gallery for #$product_id - using attached images: " . print_r($results,1) );
+			}
+		}
+
+		$images = array();
+		foreach($results as $row) {
+			$url = $this->getGalleryImageUrl( $row );
+			// $url = $row->guid ? $row->guid : wp_get_attachment_url( $row->id ); // disabled due to SSL issues #19164
+			if ( $url ) $images[] = $url;
+		}
 
 		return $images;
+	}
+
+	/**
+	 * Returns the IDs of the images uploaded (attached) to a product, in gallery order,
+	 * capped at eBay's limit of 24 pictures per listing. Images only - an attached PDF is
+	 * not sent to eBay as a picture. Used when the product has no Product Gallery and the
+	 * gallery fallback is set to "attached". #77247
+	 *
+	 * @param int $product_id
+	 * @return array attachment IDs
+	 */
+	private function getAttachedImageIds( $product_id ) {
+
+		// Attachments are an open-ended pile. Cap the query itself: the "all additional images"
+		// profile mode sets no upload limit of its own, so nothing downstream would catch it
+		// and eBay would reject the whole listing.
+		$attachment_ids = get_posts( array(
+			'post_parent'    => $product_id,
+			'post_type'      => 'attachment',
+			'post_mime_type' => 'image',
+			'post_status'    => 'inherit',
+			'orderby'        => 'menu_order ID',
+			'order'          => 'ASC',
+			'numberposts'    => self::MAX_PICTURES_PER_LISTING,
+			'fields'         => 'ids',
+		) );
+
+		return is_array( $attachment_ids ) ? $attachment_ids : array();
+	}
+
+	/**
+	 * Get the URL of a gallery attachment the same way the main image is fetched:
+	 * wp_get_attachment_image_src() with the configured default size first, so plugins
+	 * that hook into it (e.g. FIFU external/virtual images, #77603) return a usable URL.
+	 * Falls back to wp_get_attachment_url() if that yields nothing.
+	 *
+	 * @param int|string $attachment_id
+	 * @return string|false
+	 */
+	private function getGalleryImageUrl( $attachment_id ) {
+		$size = get_option( 'wplister_default_image_size', 'full' );
+		$src  = wp_get_attachment_image_src( $attachment_id, $size );
+
+		if ( is_array( $src ) && ! empty( $src[0] ) ) {
+			return $src[0];
+		}
+
+		return wp_get_attachment_url( $attachment_id );
 	}
 
 	private function getCustomImageGallery( $product_id ) {
@@ -1235,7 +1324,10 @@ class Listing {
 		}
 
 		$pictograms = !is_array($pictograms) ? (array)$pictograms : $pictograms;
-		return $pictograms;
+
+		// explode(',', '') is [''], which is truthy and !empty() - it reaches eBay as an empty
+		// <Pictogram/>. Same array_filter() the Hazmat pair above already does. #74542
+		return array_filter($pictograms);
 	}
 
 	public function getGpsrProductSafetyStatements() {
@@ -1246,7 +1338,9 @@ class Listing {
 		}
 
 		$statements = !is_array($statements) ? (array)$statements : $statements;
-		return $statements;
+
+		// See getGpsrProductSafetyPictograms() - [''] would ship as an empty <Statement/>. #74542
+		return array_filter($statements);
 	}
 
 	public function getGpsrManufacturer() {

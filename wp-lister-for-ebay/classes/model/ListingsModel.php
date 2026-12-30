@@ -21,6 +21,11 @@ class ListingsModel extends WPL_Model {
 
 	public $handle_error_code;
 
+	// one stock-only update of a variable listing, see reviseInventoryStatus()
+	private $listed_on_ebay = null;    // SKU => quantity left, read at most once. false: could not be read
+	private $removed = array();        // SKUs that eBay has removed
+	private $has_new = false;          // a removed one is in stock again
+
 	public function __construct() {
 		parent::__construct();
 
@@ -178,6 +183,8 @@ class ListingsModel extends WPL_Model {
             return false;
         }
 
+        $something_left = self::hasStockLeft( $product_variations, $item );
+
         // loop product variations (what we want listed)
         foreach ( $product_variations as $key => $pv ) {
 
@@ -195,8 +202,9 @@ class ListingsModel extends WPL_Model {
 
             } else {
 
-                // check stock level
-                if ( $pv['stock'] > 0 ) {
+                // check stock level - a variation at the out of stock threshold is not new: eBay removed it when it sold out.
+                // If nothing is left at all, the full revise ends the listing
+                if ( $pv['stock'] > 0 && ( self::getVariationQuantity( $pv, $item ) > 0 || ! $something_left ) ) {
 
                     $new_count++;
                     $success = false;
@@ -267,12 +275,25 @@ class ListingsModel extends WPL_Model {
         return $key;
     } // generateVariationKeyFromAttributes()
 
+    /** The quantity of a variation that would be sent to eBay, see reviseVariableInventoryStatus() */
+    private static function getVariationQuantity( $pv, $listing_item ) {
+        $details   = is_array( $listing_item['profile_data'] ?? null ) ? ( $listing_item['profile_data']['details'] ?? [] ) : [];
+        $max       = intval( $details['max_quantity'] ?? 0 );
+        $threshold = 1 == get_option( 'wplister_enable_out_of_stock_threshold' ) ? intval( get_option( 'woocommerce_notify_no_stock_amount' ) ) : 0;
+        if ( intval( $details['quantity'] ?? 0 ) > 0 ) return $details['quantity'];
+        return max( 0, min( $max > 0 ? $max : PHP_INT_MAX, intval( $pv['stock'] ) ) - $threshold );
+    } // getVariationQuantity()
+
     static function checkIfVariationInventoryHasChanged( $pv, $cv, $listing_item ) {
         WPLE()->logger->debug( 'Product Variation Stock: '. $pv['stock'] );
         WPLE()->logger->debug( 'Cached Variation Stock: '. $cv['stock'] );
 
-        // compare stock level
-        if ( $pv['stock'] != $cv['stock'] ) {
+        // WooCommerce says "Out of stock" and "Manage stock" is off: there is no number to compare
+        if ( false === self::isInStockWithoutNumber( $pv['post_id'] ?? 0 ) ) return true;
+
+        // compare stock level - the cache holds what eBay has: with the threshold at 1, a stock of 1 is sold out, but looks
+        // unchanged if eBay has 1 (stock was 2)
+        if ( $pv['stock'] != $cv['stock'] || self::getVariationQuantity( $pv, $listing_item ) != $cv['stock'] ) {
             WPLE()->logger->info('found changed stock level for variation: '.$cv['sku'] );
             return true;
         }
@@ -443,6 +464,9 @@ class ListingsModel extends WPL_Model {
 		// add old ItemID for relisting
 		$item->setItemID( $listing_item['ebay_id'] );
 
+		// tell eBay about a renamed variation axis instead of silently creating a new one (#77165, #77937)
+		$item = $ibm->fixRenamedVariationAxis( $item, $listing_item );
+
 		WPLE()->logger->info( "Relisting #$id (ItemID ".$listing_item['ebay_id'].") - ".$item->Title );
 		if ( self::listingUsesFixedPriceItem( $listing_item ) ) {
 
@@ -514,6 +538,9 @@ class ListingsModel extends WPL_Model {
 		// add old ItemID for relisting
 		$listing_item = self::getItem( $id );
 		$item->setItemID( $listing_item['ebay_id'] );
+
+		// tell eBay about a renamed variation axis instead of silently creating a new one (#77165, #77937)
+		$item = $ibm->fixRenamedVariationAxis( $item, $listing_item );
 
 		// use Item.Site from listing details - this way we don't need to check primary category for eBayMotors
 		// $listing_details = maybe_unserialize( $listing_item['details'] );
@@ -662,13 +689,22 @@ class ListingsModel extends WPL_Model {
 		// check for variations to be deleted
 		$item = $ibm->fixDeletedVariations( $item, $listing_item );
 
+		// an existing variation can't change a variation specific value on eBay: send eBay's value (#78313)
+		$item = $ibm->keepCachedVariationSpecificValues( $item, $listing_item );
+
+		// keep MPN as a variation specific when eBay already holds it on this listing (#77937)
+		$item = $ibm->keepCachedMpnVariationSpecific( $item, $listing_item );
+
+		// tell eBay about a renamed variation axis instead of silently creating a new one (#77165, #77937)
+		$item = $ibm->fixRenamedVariationAxis( $item, $listing_item );
+
 		// handle restricted revise mode
 		if ( $restricted_mode ) {
 			$item = $ibm->applyRestrictedReviseMode( $item );
 		}
 
 		// if quantity is zero, end item instead
-		if ( ( empty( intval($item->Quantity) ) ) && ( ! $ibm->VariationsHaveStock ) && ( ! self::thisListingUsesOutOfStockControl( $listing_item ) ) ) {
+		if ( ( empty( intval($item->Quantity) ) ) && ( ! $ibm->VariationsHaveStock ) && ( ! $ibm->StockWithoutNumber ) && ( ! self::thisListingUsesOutOfStockControl( $listing_item ) ) ) {
 			WPLE()->logger->info( "Item #$id has no stock, switching from reviseItem() to endItem()" );
 			return $this->endItem( $id, $session );
 		}
@@ -790,8 +826,14 @@ class ListingsModel extends WPL_Model {
 			return $this->reviseItem( $id, $session, true );
 		}
 
-		// if stock level is zero, end item instead
-		if ( ( ! self::thisListingUsesOutOfStockControl( $listing_item ) ) && ( ! self::checkStockLevel( $listing_item ) ) ) {
+		// if stock level is zero, end item instead - a locked simple listing is sent the 0 first and only ended if eBay refuses it,
+		// and so is one that is not locked, if something is left at the out of stock threshold
+		$send_zero_first = self::isSimpleListing( $listing_item ) && ( $listing_item['locked'] || self::checkStockLevel( $listing_item ) );
+		$no_number       = self::hasStockWithoutNumber( $listing_item ); // "Manage stock" is off and the product is in stock
+		$no_stock_left   = $send_zero_first && ! $no_number && ( ! self::checkStockLevel( $listing_item ) || self::isCertainlySoldOut( $listing_item ) );
+		// an older listing of this product that is over already, in a forced update after a sale: skipped, as in endItem()
+		if ( $no_stock_left && ! self::thisListingUsesOutOfStockControl( $listing_item ) && ! $this->itemHasAllowedStatus( $id, array( 'published', 'changed' ) ) ) return $this->result;
+		if ( ! $send_zero_first && ! $no_number && ( ! self::thisListingUsesOutOfStockControl( $listing_item ) ) && ! self::checkStockLevel( $listing_item ) ) {
 			WPLE()->logger->info( "Item #$id has no stock, switching from reviseInventoryStatus() to endItem()" );
 			return $this->endItem( $id, $session );
 		}
@@ -821,11 +863,24 @@ class ListingsModel extends WPL_Model {
             if ( $result && $result->success )
                 $variations = $result->variations;
 
-            // if there are new variations, fall back to reviseItem
-            if ( $result && ! $result->success ) {
+            // if there are new variations, fall back to reviseItem - but send the others first: if the listing is refused as a
+            // whole, for example because of missing item specifics, they would keep their old quantity
+            $this->listed_on_ebay = null;
+            $this->removed        = array();
+            $this->has_new        = $result && ! $result->success;
+            if ( $this->has_new ) {
 				WPLE()->logger->info( "Item #$id has NEW variations, switching to reviseItem()" );
 				wple_show_message( 'New variations have been added to this product. Revising only price and quantity is not possible when adding new variations, so the entire listing will be revised on eBay.', 'warn' );
-				return $this->reviseItem( $id, $session, true );
+				$stored     = self::getStoredQuantities( $id );
+				$variations = array_values( array_filter( $result->variations, function ( $var ) use ( $stored ) { return '' != $var['sku'] && array_key_exists( $var['sku'], $stored ); } ) );
+				if ( ! self::hasStockLeft( $result->variations, $listing_item ) || ! self::checkVariationSKUs( $variations ) ) $variations = array();
+				if ( ! $variations ) return $this->reviseItem( $id, $session, true );
+            }
+
+            // without quantity and price there is nothing to send
+            if ( self::skipsPriceUpdate( $id, $listing_item ) ) {
+				$variations = array_filter( $variations, function ( $var ) use ( $profile_details ) { return null !== self::getQuantityWithoutNumber( 0, $var['post_id'], $profile_details ); } );
+				if ( ! $variations && $this->has_new ) return $this->reviseItem( $id, $session, true ); // the new one is still missing on eBay
             }
 
             // do nothing if no changed variations found
@@ -856,11 +911,36 @@ class ListingsModel extends WPL_Model {
 			// $requests_required = intval( sizeof($variations) / $batch_size ) + 1;
 
 			// revise inventory of up to 4 variations at a time
+			$res = null;
+			$refused = null;
 			for ( $offset=0; $offset < sizeof($variations); $offset += $batch_size ) {
 
 				// revise inventory status
-				$res = $this->reviseVariableInventoryStatus( $id, $post_id, $listing_item, $session, $variations, $max_quantity, $fix_quantity, $offset, $batch_size );
+				$batch_res = $this->reviseVariableInventoryStatus( $id, $post_id, $listing_item, $session, $variations, $max_quantity, $fix_quantity, $offset, $batch_size );
+				if ( false === $batch_res ) continue; // only sold out variations that eBay has removed already
+				$res = $batch_res;
+				if ( ! $refused && ! self::isAccepted( $res ) ) $refused = $res;
 
+				// only the last result is checked below: stop here, or a lost connection goes unnoticed (#78528)
+				if ( $res instanceof EbatNs_ResponseError && WPLE_ConnectionRetry::isConnectionError( $res->getErrors() ) ) break;
+
+			}
+
+			$no_connection = $res instanceof EbatNs_ResponseError && WPLE_ConnectionRetry::isConnectionError( $res->getErrors() );
+			if ( $refused && ! $no_connection ) $res = $refused; // not a success because a later request was
+
+			if ( $this->has_new && ! $no_connection ) {
+				WPLE()->logger->info( "Item #$id has variations that are not on eBay, switching to reviseItem()" );
+				return $this->reviseItem( $id, $session, true );
+			}
+
+			// nothing was left to send
+			if ( null === $res ) {
+				$this->result          = new stdClass();
+				$this->result->success = true;
+				$this->result->errors  = false;
+				self::updateListing( $id, array( 'status' => 'published', 'last_errors' => '' ) );
+				return $this->result;
 			}
 
 		} else {
@@ -924,6 +1004,10 @@ class ListingsModel extends WPL_Model {
 				    }
 
 		    	}
+
+				$revised_quantity = self::getQuantityWithoutNumber( $revised_quantity, $cart_item->variation_id, $profile_details );
+				if ( null === $revised_quantity ) return $this->nothingToSend( $listing_item ); // no price in an order
+				$stat->setQuantity( $revised_quantity );
 
 				// do not set SKU for single split variations
 				if ( ! $listing_item['parent_id'] ) {
@@ -1008,6 +1092,10 @@ class ListingsModel extends WPL_Model {
 						}
 
 					}
+
+					$revised_quantity = self::getQuantityWithoutNumber( $revised_quantity, $post_id, $profile_details );
+					$stat->setQuantity( $revised_quantity );
+					if ( null === $revised_quantity && ! $stat->getStartPrice() ) return $this->nothingToSend( $listing_item );
                 }
 
                 $stat = apply_filters( 'wple_revise_inventory_status_object', $stat, $cart_item, $id, $listing_item );
@@ -1019,6 +1107,13 @@ class ListingsModel extends WPL_Model {
 			// revise inventory
 			WPLE()->logger->debug( "Request: ".print_r($req,1) );
 			$res = $this->_cs->ReviseInventoryStatus($req);
+
+			// eBay's answer counts, not our copy of the Out Of Stock Control setting, which is only refreshed by hand
+			// (a callback on wple_revise_inventory_status_object may have returned nothing)
+			if ( $send_zero_first && $stat instanceof InventoryStatusType && self::isZeroRefused( $res, $stat->getQuantity() ) && self::isCertainlySoldOut( $listing_item ) ) {
+				WPLE()->logger->info( "Item #$id is sold out and eBay refused a quantity of 0, switching from reviseInventoryStatus() to endItem()" );
+				return $this->endItem( $id, $session, true );
+			}
 
 		}
 
@@ -1033,13 +1128,14 @@ class ListingsModel extends WPL_Model {
 				self::updateListing( $id, array( 'quantity' => $listing_quantity ) );
 			}
 
-			// update listing status for ended items
+			// update listing status for ended items - a locked simple listing without stock is sold, or auto relist would pick it up
+			$status_if_over = $no_stock_left ? 'sold' : 'ended';
 			if ( 291 == $this->handle_error_code ) {
-                self::updateListing( $id, array( 'status' => 'ended' ) );
+                self::updateListing( $id, array( 'status' => $status_if_over ) );
             } elseif ( 21916750 == $this->handle_error_code ) {
-                self::updateListing( $id, array( 'status' => 'ended' ) );
+                self::updateListing( $id, array( 'status' => $status_if_over ) );
 			} elseif ( 1047 == $this->handle_error_code ) {
-				self::updateListing( $id, array( 'status' => 'ended' ) );
+				self::updateListing( $id, array( 'status' => $status_if_over ) );
 			} elseif ( 17 == $this->handle_error_code ) {
 				$auto_archive_enabled = get_option( 'wplister_auto_archive_listings', 1 );
 				$status = $auto_archive_enabled ? 'archived' : 'ended';
@@ -1061,6 +1157,20 @@ class ListingsModel extends WPL_Model {
 
 	} // reviseInventoryStatus()
 
+	/** "Manage stock" is off, the product is in stock, and the price is not sent either */
+	private function nothingToSend( $listing_item ) {
+		WPLE()->logger->info( "Item #{$listing_item['id']}: no stock number and no price to send" );
+		$this->result->success = true;
+		$this->result->errors  = false;
+		if ( 'changed' == $listing_item['status'] ) self::updateListing( $listing_item['id'], array( 'status' => 'published', 'last_errors' => '' ) );
+		return $this->result;
+	} // nothingToSend()
+
+	private static function skipsPriceUpdate( $id, $listing_item ) {
+		$skip = apply_filters_deprecated( 'wplister_revise_inventory_status_skip_price', array(false, $id, $listing_item), '2.8.4', 'wple_revise_inventory_status_skip_price' );
+		return apply_filters( 'wple_revise_inventory_status_skip_price', $skip, $id, $listing_item );
+	} // skipsPriceUpdate()
+
 
 	private function reviseVariableInventoryStatus( $id, $post_id, $listing_item, $session, $variations, $max_quantity, $fix_quantity, $offset = 0, $batch_size = 4 ) {
 		WPLE()->logger->info( "reviseVariableInventoryStatus() #$id - variations: ".sizeof($variations)." - offset: ".$offset );
@@ -1078,12 +1188,21 @@ class ListingsModel extends WPL_Model {
 		// slice variations array
 		$variations = array_slice( $variations, $offset, $batch_size );
 
+		// leave out the ones that eBay has removed. If one is in stock again, only a full revise can add it
+		foreach ( $variations as $key => $var ) {
+			if ( ! in_array( (string) $var['sku'], $this->removed, true ) ) continue;
+			if ( self::getVariationQuantity( $var, $listing_item ) > 0 ) $this->has_new = true;
+			unset( $variations[ $key ] );
+		}
+		if ( ! $variations ) return false;
+
 		// check for profile price modifier
 		$profile_data    = $listing_item['profile_data'] ?? [];
 		$profile_details = is_array( $profile_data ) ? ( $profile_data['details'] ?? [] ) : [];
 		$profile_price   = $profile_details['start_price'] ?? null;
 
 		$variation_qtys = array();
+		$sent           = array(); // the same after the filters
 		foreach ( $variations as $var ) {
             $quantity = min( $max_quantity, $var['stock'] );
 
@@ -1098,6 +1217,8 @@ class ListingsModel extends WPL_Model {
 
             // handle fixed quantity
             if ( $fix_quantity ) $quantity = $fix_quantity;
+
+            $quantity = self::getQuantityWithoutNumber( $quantity, $var['post_id'], $profile_details );
 
             /**
              * Set the product's price.
@@ -1129,7 +1250,7 @@ class ListingsModel extends WPL_Model {
 			$stat = new InventoryStatusType();
 			$stat->setItemID( self::getEbayIDFromID($id) );
 			$stat->setSKU( $var['sku'] );
-			$stat->setQuantity( $quantity );
+			if ( null !== $quantity ) $stat->setQuantity( $quantity );
 
             // skip price when revising inventory during checkout - or when promotional sale is active
             $skip_price_update = apply_filters_deprecated( 'wplister_revise_inventory_status_skip_price', array(false, $id, $listing_item), '2.8.4', 'wple_revise_inventory_status_skip_price' );
@@ -1140,6 +1261,7 @@ class ListingsModel extends WPL_Model {
 
             $stat = apply_filters( 'wple_revise_variable_inventory_status_object', $stat, $var, $id, $post_id, $listing_item, $variations );
 
+			$sent[ $var['sku'] ] = $stat instanceof InventoryStatusType ? $stat->getQuantity() : null;
 			$req->addInventoryStatus( $stat );
 			WPLE()->logger->info( "Revising inventory status for product variation #$id ($post_id) - sku: ".$stat->SKU." - qty: ".$stat->Quantity );
 
@@ -1150,13 +1272,22 @@ class ListingsModel extends WPL_Model {
 		WPLE()->logger->debug( "Request: ".print_r($req,1) );
 		$res = $this->_cs->ReviseInventoryStatus($req);
 
+		// Without Out Of Stock Control eBay removes a variation that is sold out (21916620), and refuses the whole request if it
+		// names a removed one (21916799, along with the general 36), without telling which. A stored 0 does not tell either, it can
+		// be wrong: older versions stored quantities that eBay had refused.
+		$codes = self::getErrorCodes( $res );
+		if ( in_array( 21916799, $codes ) ) {
+			return $this->reviseWithoutRemovedVariations( $res, $id, $post_id, $listing_item, $session, $variations, $max_quantity, $fix_quantity );
+		}
+
 		// process result and update variation cache
 		$InventoryStatusNodes = ($res && method_exists($res, 'getInventoryStatus')) ? $res->getInventoryStatus() : false;
 		WPLE()->logger->debug( "ReviseInventoryStatus response node: ".print_r( $InventoryStatusNodes, 1) );
-		if ( is_array($InventoryStatusNodes) ) {
+		if ( is_array($InventoryStatusNodes) && 'Failure' !== $res->getAck() ) { // a refused request names the quantities as well
 
 			$listing_item = self::getItem( $id );
 			$item_variations = maybe_unserialize( $listing_item['variations'] );
+			if ( ! is_array( $item_variations ) ) $item_variations = array();
 			foreach ( $InventoryStatusNodes as $node ) {
 
 				// find variation in cache
@@ -1173,7 +1304,7 @@ class ListingsModel extends WPL_Model {
 
 				// update variations cache
 				if ( isset( $item_variations[$key] ) ) {
-                    $item_variations[$key]['stock'] = $variation_qtys[ $key ];
+                    if ( isset( $variation_qtys[ $key ] ) ) $item_variations[$key]['stock'] = $variation_qtys[ $key ];
 					$item_variations[$key]['price'] = $node->StartPrice->value;
 				}
 
@@ -1189,12 +1320,136 @@ class ListingsModel extends WPL_Model {
 			}
 			self::updateListing( $id, array( 'variations' => maybe_serialize( $item_variations ) ) );
 
+			// node->Quantity includes what was sold, so it does not tell which ones eBay has removed, but the warning does.
+			// Never the last one: that one stays on eBay
+			$stored = self::getStoredQuantities( $id );
+			if ( in_array( 21916620, self::getErrorCodes( $res, true ) ) && array_filter( $stored ) ) {
+				self::forgetVariations( $id, array_keys( array_filter( $sent, function ( $quantity ) { return is_numeric( $quantity ) && 0 == $quantity; } ) ) );
+			}
+
 		}
 
 
 		return $res;
 
 	} // reviseVariableInventoryStatus()
+
+
+	/**
+	 * eBay refused these variations because at least one of them is not on the listing (21916799). The listing is read from eBay, and
+	 * the others are sent again without it.
+	 *
+	 * @return object|false  eBay's answer: the refused one if an error is left, false if there is nothing else to send
+	 */
+	private function reviseWithoutRemovedVariations( $res, $id, $post_id, $listing_item, $session, $variations, $max_quantity, $fix_quantity ) {
+		$listed = $this->getListedOnEbay( $listing_item['ebay_id'] );
+		$skus   = array_map( 'strval', array_column( $variations, 'sku' ) );
+		$name   = "Listing #$id: eBay refused the update of " . implode( ', ', $skus ) . ' (' . implode( ', ', self::getErrorCodes( $res ) ) . '). ';
+
+		// not known which one: each on its own
+		if ( false === $listed ) {
+			self::logForSupport( $name . 'The listing could not be read from eBay. ' . ( count( $skus ) > 1 ? 'Each one is sent on its own.' : '' ) );
+			if ( count( $skus ) < 2 ) return $res;
+			$refused = $accepted = false;
+			foreach ( $variations as $var ) {
+				$one = $this->reviseVariableInventoryStatus( $id, $post_id, $listing_item, $session, array( $var ), $max_quantity, $fix_quantity, 0, 1 );
+				if ( self::isConnectionLost( $one ) ) return $one;
+				if ( self::isAccepted( $one ) ) $accepted = $one;
+				elseif ( ! $refused ) $refused = $one;
+			}
+			return $refused ?: $accepted;
+		}
+
+		$stored   = array_map( 'strval', array_keys( self::getStoredQuantities( $id ) ) );
+		$known    = array_merge( $stored, array_map( 'strval', array_column( ProductWrapper::getVariations( $post_id ), 'sku' ) ) );
+		$for_sale = array_map( 'strval', array_keys( array_filter( $listed, function ( $left ) { return $left > 0; } ) ) );
+		$unknown  = array_diff( $for_sale, array_diff( $known, array( '' ) ) );
+		$error    = false;
+
+		if ( $unknown ) {
+			// the SKU was changed on eBay? Then the variation is still for sale: nothing is forgotten and the error stays visible
+			$left_out = array_diff( $skus, $for_sale );
+			$error    = $res;
+			self::logForSupport( $name . "For sale on eBay, but not known to WP-Lister: '" . implode( "', '", $unknown ) . "'. Was the SKU changed on eBay?" );
+		} else {
+			// first the ones that are not listed at all. eBay can list a removed one because of earlier sales, with nothing left
+			$left_out = array_diff( $skus, array_map( 'strval', array_keys( $listed ) ) );
+			$removed  = $left_out ? array_diff( $stored, array_map( 'strval', array_keys( $listed ) ) ) : array_diff( $skus, $for_sale );
+			if ( ! $left_out ) $left_out = $removed;
+			if ( $removed ) {
+				self::logForSupport( $name . 'Read from eBay: no longer for sale and not sent again until back in stock: ' . implode( ', ', $removed ) );
+				self::forgetVariations( $id, $removed );
+				$this->removed = array_merge( $this->removed, $removed );
+				foreach ( $variations as $var ) {
+					if ( in_array( (string) $var['sku'], $removed, true ) && self::getVariationQuantity( $var, $listing_item ) > 0 ) $this->has_new = true;
+				}
+			}
+			// not stored: the SKU was changed in the shop, and the old one can still be for sale
+			if ( array_diff( $left_out, $removed ) ) $error = $res;
+		}
+		if ( ! $left_out ) return $res;
+
+		$others = array_filter( $variations, function ( $var ) use ( $left_out ) { return ! in_array( (string) $var['sku'], $left_out, true ); } );
+		if ( ! $others ) return $error;
+		$one = $this->reviseVariableInventoryStatus( $id, $post_id, $listing_item, $session, $others, $max_quantity, $fix_quantity, 0, count( $others ) );
+		return self::isConnectionLost( $one ) || ! $error ? $one : $error;
+	} // reviseWithoutRemovedVariations()
+
+	// SKU => quantity left. Read once per update, false if that is not possible
+	private function getListedOnEbay( $ebay_id ) {
+		if ( null !== $this->listed_on_ebay ) return $this->listed_on_ebay;
+		$req = new GetItemRequestType();
+		$req->setItemID( $ebay_id );
+		$res   = $this->_cs->GetItem( $req );
+		$nodes = self::isAccepted( $res ) && is_object( $res->Item ) && is_object( $res->Item->Variations ) ? $res->Item->Variations->Variation : false;
+		if ( ! is_array( $nodes ) || ! $nodes ) return $this->listed_on_ebay = false;
+		$listed = array();
+		foreach ( $nodes as $node ) { // no isset() and no ??: the fields of the eBay classes are protected, it would always be false
+			$left = intval( $node->Quantity ) - ( is_object( $node->SellingStatus ) ? intval( $node->SellingStatus->QuantitySold ) : 0 );
+			$listed[ (string) $node->SKU ] = max( $left, $listed[ (string) $node->SKU ] ?? 0 );
+		}
+		return $this->listed_on_ebay = $listed;
+	} // getListedOnEbay()
+
+	private static function isConnectionLost( $res ) {
+		return $res instanceof EbatNs_ResponseError && WPLE_ConnectionRetry::isConnectionError( $res->getErrors() );
+	} // isConnectionLost()
+
+	// take these out of the variations cache, so they are not named again
+	private static function forgetVariations( $id, $skus ) {
+		$cached = maybe_unserialize( self::getItem( $id )['variations'] );
+		if ( ! is_array( $cached ) ) return;
+		$skus   = array_map( 'strval', $skus );
+		$cached = array_filter( $cached, function ( $cv ) use ( $skus ) { return ! in_array( (string) ( $cv['sku'] ?? '' ), $skus, true ); } );
+		self::updateListing( $id, array( 'variations' => maybe_serialize( $cached ) ) );
+	} // forgetVariations()
+
+	// SKU => quantity on eBay according to the variations cache
+	private static function getStoredQuantities( $id ) {
+		$stored = array();
+		foreach ( (array) maybe_unserialize( self::getItem( $id )['variations'] ) as $cv ) {
+			if ( isset( $cv['sku'] ) ) $stored[ $cv['sku'] ] = is_numeric( $cv['stock'] ?? null ) ? intval( $cv['stock'] ) : null;
+		}
+		return $stored;
+	} // getStoredQuantities()
+
+	private static function isAccepted( $res ) {
+		return is_object( $res ) && is_callable( array( $res, 'getAck' ) ) && in_array( $res->getAck(), array( 'Success', 'Warning' ), true );
+	} // isAccepted()
+
+	// also under WooCommerce > Status > Logs, because our own log is off by default
+	private static function logForSupport( $msg ) {
+		WPLE()->logger->info( $msg );
+		if ( function_exists( 'wc_get_logger' ) ) wc_get_logger()->notice( $msg, array( 'source' => 'WPLE' ) );
+	} // logForSupport()
+
+	// is any of these variations still for sale?
+	private static function hasStockLeft( $variations, $listing_item ) {
+		foreach ( (array) $variations as $var ) {
+			if ( self::getVariationQuantity( $var, $listing_item ) > 0 ) return true;
+		}
+		return false;
+	} // hasStockLeft()
 
 
 	static function checkVariationSKUs( $variations ) {
@@ -1286,6 +1541,108 @@ class ListingsModel extends WPL_Model {
 	} // thisAccountUsesOutOfStockControl()
 
 
+	/**
+	 * "Manage stock" is off: the stock status of WooCommerce counts, not a number that is still stored.
+	 *
+	 * @param int $post_id product or variation
+	 * @return bool|null true: in stock, but nobody knows how many. false: sold out. null: there is a stock number to go by
+	 */
+	static function isInStockWithoutNumber( $post_id ) {
+		$product = wc_get_product( $post_id );
+		// not managing_stock(): with stock management off for the whole shop, the number of a product that has it on counts as before
+		if ( ! $product || $product->get_manage_stock() || $product->is_type( 'bundle' ) ) return null;
+		if ( 'on' == get_post_meta( $post_id, '_ebay_is_disabled', true ) ) return null; // a variation hidden from eBay has a stock of 0
+
+		// a stock filter that knows the number gives the same answer for any value. intval( $stock ) and the like do not
+		$filtered = array();
+		foreach ( array( null, 1000000 ) as $stock ) {
+			$stock      = apply_filters_deprecated( 'wplister_get_stock', array( $stock, $post_id ), '2.8.4', 'wple_get_stock' );
+			$filtered[] = apply_filters( 'wple_get_stock', $stock, $post_id );
+		}
+		if ( is_numeric( $filtered[0] ) && ( $filtered[0] > 0 || $filtered[0] == $filtered[1] ) ) return null;
+
+		return 'outofstock' !== $product->get_stock_status( 'edit' );
+	} // isInStockWithoutNumber()
+
+	/** Is something in stock without a number? Then there is no reason to end the listing */
+	private static function hasStockWithoutNumber( $listing_item ) {
+		$post_id = $listing_item['post_id'];
+		$ids     = ProductWrapper::hasVariations( $post_id ) ? array_column( ProductWrapper::getVariations( $post_id ), 'post_id' ) : array( $post_id );
+		foreach ( $ids as $id ) {
+			if ( self::isInStockWithoutNumber( $id ) ) return true;
+		}
+		return false;
+	} // hasStockWithoutNumber()
+
+	/**
+	 * The quantity to send if "Manage stock" is off
+	 *
+	 * @param int|null $quantity  worked out from the stored number and the fixed quantity
+	 * @param array    $details   of the profile
+	 * @return int|null           null: the quantity on eBay stays as it is
+	 */
+	static function getQuantityWithoutNumber( $quantity, $post_id, $details ) {
+		$in_stock = self::isInStockWithoutNumber( $post_id );
+		if ( null === $in_stock ) return $quantity;
+
+		$fixed = intval( $details['quantity'] ?? 0 );
+		$rule  = intval( $details['restrict_fixed_quantity'] ?? 0 );
+		if ( $fixed > 0 && ( $in_stock || 1 !== $rule ) ) return $fixed; // rule 1: only products in stock
+		return $in_stock ? null : 0;
+	} // getQuantityWithoutNumber()
+
+	/**
+	 * A listing of a single product whose own stock is sent to eBay. Not a bundle, no fixed quantity from the profile,
+	 * no stock kept on the parent, and no filter which leaves the quantity out. If it is not locked: no split variation and
+	 * no product with "Manage stock" off either.
+	 */
+	private static function isSimpleListing( $listing_item ) {
+		if ( intval( $listing_item['profile_data']['details']['quantity'] ?? 0 ) > 0 ) return false;
+		if ( ProductWrapper::hasVariations( $listing_item['post_id'] ) ) return false;
+		if ( apply_filters( 'wple_revise_inventory_status_skip_quantity', false, $listing_item['id'], $listing_item ) ) return false;
+
+		$product = wc_get_product( $listing_item['post_id'] );
+		if ( ! $product ) return false;
+		if ( ! $listing_item['locked'] && ( $listing_item['parent_id'] || ! $product->managing_stock() ) ) return false;
+		return ! $product->is_type( 'bundle' ) && 'parent' !== $product->managing_stock();
+	} // isSimpleListing()
+
+	/**
+	 * Without Out Of Stock Control eBay refuses a quantity of 0 with error 515. Any other error along with it, or a 515 for
+	 * any other quantity, is not that answer.
+	 */
+	private static function isZeroRefused( $res, $quantity ) {
+		return is_numeric( $quantity ) && 0 == $quantity && array( 515 ) === self::getErrorCodes( $res );
+	} // isZeroRefused()
+
+	/** Codes of all errors (or all warnings), each one once */
+	private static function getErrorCodes( $res, $warnings = false ) {
+		// getErrors() is an empty string if eBay reports nothing
+		$errors = is_object( $res ) ? $res->getErrors() : '';
+		$codes  = array();
+		foreach ( is_array( $errors ) ? $errors : array() as $error ) {
+			if ( is_object( $error ) && ( $warnings ? 'Warning' : 'Error' ) == $error->getSeverityCode() ) $codes[ (int) $error->getErrorCode() ] = true;
+		}
+		return array_keys( $codes );
+	} // getErrorCodes()
+
+	/**
+	 * Is a single product sold out for certain, at or below the out of stock threshold if that is enabled?
+	 * Not if its stock is unknown. Backorders are not stock: 0 is sold out on eBay.
+	 */
+	private static function isCertainlySoldOut( $listing_item ) {
+		$product = wc_get_product( $listing_item['post_id'] );
+		if ( ! $product ) return false;
+		$in_stock = self::isInStockWithoutNumber( $listing_item['post_id'] );
+		if ( null !== $in_stock ) return ! $in_stock; // "Manage stock" is off: set by the seller
+		if ( $product->managing_stock() && ! is_numeric( $product->get_stock_quantity( 'edit' ) ) ) return false;
+
+		$stock     = ProductWrapper::getStock( $listing_item['post_id'] );
+		$threshold = 1 == get_option( 'wplister_enable_out_of_stock_threshold' ) ? intval( get_option( 'woocommerce_notify_no_stock_amount' ) ) : 0;
+		return is_numeric( $stock ) && intval( $stock ) <= $threshold;
+	} // isCertainlySoldOut()
+
+
 	static function checkStockLevel( $listing_item ) {
 		if ( ! is_array( $listing_item) ) $listing_item = (array) $listing_item;
 
@@ -1298,25 +1655,37 @@ class ListingsModel extends WPL_Model {
 
 		    $variations = ProductWrapper::getVariations( $post_id );
 		    $stock = 0;
+		    $is_out = (bool) $variations;
 
 		    foreach ( $variations as $var ) {
-		        $var_stock = intval( $var['stock'] );
+		        if ( false !== self::isInStockWithoutNumber( $var['post_id'] ) ) $is_out = false;
+		        $var_stock = intval( self::getStockForLevel( $var['post_id'], $var['stock'], $profile_details ) );
                 $stock += $var_stock > 0 ? $var_stock : 0;
 		    }
 
 		} else {
 
-			$stock = ProductWrapper::getStock( $post_id );
+			$stock  = self::getStockForLevel( $post_id, ProductWrapper::getStock( $post_id ), $profile_details );
+			$is_out = false === self::isInStockWithoutNumber( $post_id );
 
 		}
 
-		// fixed profile quantity will always be in stock - except for locked items
-    	if ( ! $locked && ( intval( $profile_details['quantity'] ) > 0 ) ) $stock = $profile_details['quantity'];
+		// fixed profile quantity will always be in stock - except for locked items, and if it is only for products in stock and WooCommerce says "Out of stock"
+		$is_out = $is_out && 1 == ( $profile_details['restrict_fixed_quantity'] ?? 0 );
+    	if ( ! $locked && ( intval( $profile_details['quantity'] ) > 0 ) && ! $is_out ) $stock = $profile_details['quantity'];
 		WPLE()->logger->info( "checkStockLevel() result: ".$stock );
 
 		return ( intval($stock) > 0 ) ? $stock : false;
 
 	} // checkStockLevel()
+
+	/** "Manage stock" off: the fixed quantity while in stock, 0 if WooCommerce says "Out of stock" */
+	private static function getStockForLevel( $post_id, $stock, $details ) {
+		$in_stock = self::isInStockWithoutNumber( $post_id );
+		if ( false === $in_stock ) return 0;
+		$fixed = intval( $details['quantity'] ?? 0 );
+		return $in_stock && $fixed > 0 ? $fixed : $stock;
+	} // getStockForLevel()
 
 
 	function verifyAddItem( $id, $session )
@@ -1408,7 +1777,7 @@ class ListingsModel extends WPL_Model {
 		if ( ! empty( $errors ) ) {
 
 			// $listing_data['status']  = 'failed';
-			$listing_data['last_errors'] = serialize( array( 'errors' => $errors, 'warnings' => $warnings ) );
+			$listing_data['last_errors'] = serialize( WPLE_ConnectionRetry::addState( $id, array( 'errors' => $errors, 'warnings' => $warnings ) ) );
 			self::updateListing( $id, $listing_data );
 			// WPLE()->logger->info('changed status to FAILED: '.$id);
 
@@ -1432,7 +1801,7 @@ class ListingsModel extends WPL_Model {
 	} // processErrorsAndWarnings()
 
 
-	function endItem( $id, $session )
+	function endItem( $id, $session, $sold_out = false )
 	{
 		// skip this item if item status not allowed
 		$allowed_statuses = array( 'published', 'changed' );
@@ -1464,7 +1833,7 @@ class ListingsModel extends WPL_Model {
 			$data['status'] = 'ended';
 
 			// mark as sold if no stock remaining
-			if ( ! self::checkStockLevel( $item ) )
+			if ( $sold_out || ! self::checkStockLevel( $item ) )
 				$data['status'] = 'sold';
 
 			// update listing status
@@ -1772,6 +2141,10 @@ class ListingsModel extends WPL_Model {
 			$item = self::getItemByEbayID( $data['ebay_id'] );
 			if ( $item && ! self::checkStockLevel( $item ) ) $data['status'] = 'sold';
 
+			// a listing which was ended at the out of stock threshold stays sold, or auto relist would pick it up
+			$item = (array) $item;
+			if ( 'sold' == ( $item['status'] ?? '' ) && self::isSimpleListing( $item ) && self::isCertainlySoldOut( $item ) ) $data['status'] = 'sold';
+
 		} else {
 			$data['status'] 		= 'published';
 		}
@@ -1890,7 +2263,7 @@ class ListingsModel extends WPL_Model {
 			// diabled by default for performance reasons - it is not recommended to relist items on eBay anyway
             if ( $auto_update_ended_items ) {
 
-				// suggested by Kim - to check if an ended item has been relisted
+				// check if an ended item has been relisted
 				$oldItemID = $item['ebay_id'];
 				$this->updateItemDetails( $item['id'], $session );
 
@@ -1948,21 +2321,32 @@ class ListingsModel extends WPL_Model {
 
 	// set quantity and regarding quantity_sold
 	// (Item.Quantity holds the total quantity of available and sold units combined)
-	static public function setListingQuantity( $post_id, $quantity ) {
+	// $account_id is optional - default null preserves the previous cross-account behaviour
+	// for any third-party caller; when given, only that account's listing rows are updated (#77653)
+	static public function setListingQuantity( $post_id, $quantity, $account_id = null ) {
 		global $wpdb;
 		$table = $wpdb->prefix . self::TABLENAME;
 
 		// get current quantity_sold
-		$listings = WPLE_ListingQueryHelper::getAllListingsFromPostID( $post_id );
+		// an empty or zero $account_id means "unknown" - e.g. a profile created before
+		// wplister_default_account_id was ever set (ProfilesModel.php:133 reads that option
+		// without a default). Filtering on account_id = 0 would match no rows at all and the
+		// quantity column would silently never be written, so fall back to the previous,
+		// product-wide behaviour in that case (#77653)
+		if ( ! empty( $account_id ) && intval( $account_id ) > 0 ) {
+			$listings = WPLE_ListingQueryHelper::getAllListingsForProductAndAccount( $post_id, intval( $account_id ) );
+		} else {
+			$listings = WPLE_ListingQueryHelper::getAllListingsFromPostID( $post_id );
+		}
 		if ( empty($listings) ) return;
 
 		foreach ( $listings as $listing_item ) {
 
 			// get current quantity_sold
 			$quantity_sold = $listing_item->quantity_sold;
-			$quantity      = $quantity + intval( $quantity_sold );
+			$row_qty       = $quantity + intval( $quantity_sold ); // local per-row sum, do NOT overwrite $quantity (#77653)
 
-			$wpdb->update( $table, array( 'quantity' => $quantity ), array( 'id' => $listing_item->id ) );
+			$wpdb->update( $table, array( 'quantity' => $row_qty ), array( 'id' => $listing_item->id ) );
 
 		}
 
@@ -1971,10 +2355,12 @@ class ListingsModel extends WPL_Model {
 	/**
 	 * @param int $post_id
 	 * @param Listing $listing
+	 * @param string $sold_sku  the variation that was just sold on this eBay listing
+	 * @param int $sold_quantity
 	 *
 	 * @return void
 	 */
-    public static function setListingVariationsQuantity( $post_id, $listing ) {
+    public static function setListingVariationsQuantity( $post_id, $listing, $sold_sku = '', $sold_quantity = 0 ) {
 	    global $wpdb;
         WPLE()->logger->info( 'setListingVariationsQuantity for post #'. $post_id );
 
@@ -2000,7 +2386,12 @@ class ListingsModel extends WPL_Model {
 
             $sku = $var['sku'];
             if ( isset( $variations[ $sku ] ) ) {
-                $variations[ $sku ]['stock'] = $var['stock'];
+                // a stored 0 means that eBay has 0: it stays until a new quantity is sent, whatever the shop has. And a 0 is only
+                // stored when it was sent, or it would look unchanged and never be sent
+                $is_zero = $listing->getEbayId() && ( 0 == $var['stock'] || 0 == ( $variations[ $sku ]['stock'] ?? null ) );
+                // sold out by the sale: eBay has 0 as well. Not if eBay had more than what was sold: then the 0 still has to be sent
+                if ( 0 == $var['stock'] && '' != $sold_sku && $sku == $sold_sku && is_numeric( $variations[ $sku ]['stock'] ?? null ) && $variations[ $sku ]['stock'] <= $sold_quantity ) $is_zero = false;
+                if ( ! $is_zero ) $variations[ $sku ]['stock'] = $var['stock'];
                 $variations[ $sku ]['price'] = \ProductWrapper::getPrice( $var['post_id'] );
                 WPLE()->logger->info( 'SKU '. $sku .' new stock: '. $var['stock'] .' / new price: '. $variations[$sku]['price'] );
             }
@@ -2100,6 +2491,109 @@ class ListingsModel extends WPL_Model {
 		}
 	}
 
+
+	/**
+	 * Pair split listings with the product's variations (#77438, "Fix Listing Title").
+	 * Never by array position. Per listing: the SKU stored on the listing row decides if it names exactly
+	 * one variation. Otherwise the listing's own product ID and its stored attribute set (names and values
+	 * compared case- and space-insensitively) are asked; if both name a variation they must agree.
+	 * A variation claimed by two listings, a conflict or no match at all leaves the listing out.
+	 *
+	 * @param array $listings   rows of getAllListingsFromParentID() (objects or arrays)
+	 * @param array $variations ProductWrapper::getListingVariations()
+	 * @return array listing id => variation index
+	 */
+	static function pairSplitListingsWithVariations( $listings, $variations ) {
+		$only = function ( $test ) use ( $variations ) {
+			$hit = null;
+			foreach ( $variations as $idx => $var ) {
+				if ( ! $test( $var ) ) continue;
+				if ( $hit !== null ) return null; // more than one: no answer
+				$hit = $idx;
+			}
+			return $hit;
+		};
+
+		$claims = array();
+		foreach ( $listings as $l ) {
+			$l   = (array) $l;
+			$sku = isset( $l['sku'] ) ? trim( (string) $l['sku'] ) : '';
+			$pid = isset( $l['post_id'] ) ? intval( $l['post_id'] ) : 0;
+			$key = self::splitAttributeKey( isset( $l['variations'] ) ? $l['variations'] : '' );
+
+			$by_sku = $sku === '' ? null : $only( function ( $var ) use ( $sku ) { return isset( $var['sku'] ) && trim( (string) $var['sku'] ) === $sku; } );
+			if ( $by_sku !== null ) {
+				$claims[ $l['id'] ] = $by_sku;
+				continue;
+			}
+			$by_pid  = $pid <= 0   ? null : $only( function ( $var ) use ( $pid ) { return intval( $var['post_id'] ) === $pid; } );
+			$by_attr = $key === '' ? null : $only( function ( $var ) use ( $key ) { return ListingsModel::splitAttributeKey( $var['variation_attributes'] ) === $key; } );
+			if ( $by_pid !== null && $by_attr !== null && $by_pid !== $by_attr ) continue; // they disagree: don't guess
+			$hit = $by_pid !== null ? $by_pid : $by_attr;
+			if ( $hit !== null ) $claims[ $l['id'] ] = $hit;
+		}
+
+		// one variation, one listing
+		$count = array_count_values( array_map( 'strval', $claims ) );
+		$pairs = array();
+		foreach ( $claims as $id => $idx ) {
+			if ( $count[ (string) $idx ] === 1 ) $pairs[ $id ] = $idx;
+		}
+		return $pairs;
+	}
+
+	/**
+	 * Attribute array stored on a split listing row (#77438). prepareProductForListing() serializes the
+	 * attributes and Listing::save() runs maybe_serialize() over that string again, so rows written by
+	 * splitVariation() hold them serialized TWICE; rows re-linked by Fix Listing Title hold them once.
+	 * Both decode to the same array here; anything else is returned as it is.
+	 */
+	static function splitStoredAttributes( $variations ) {
+		$attributes = maybe_unserialize( $variations );
+		if ( is_string( $attributes ) ) $attributes = maybe_unserialize( $attributes );
+		return $attributes;
+	}
+
+	// normalised attribute set of a split listing / variation, '' when there is none (#77438)
+	static function splitAttributeKey( $attributes ) {
+		$attributes = self::splitStoredAttributes( $attributes );
+		if ( ! is_array( $attributes ) || empty( $attributes ) ) return '';
+		$norm = array();
+		foreach ( $attributes as $name => $value ) {
+			if ( is_array( $value ) || is_object( $value ) ) return '';
+			$norm[ self::splitNorm( $name ) ] = self::splitNorm( $value );
+		}
+		ksort( $norm );
+		return serialize( $norm );
+	}
+
+	static function splitNorm( $v ) {
+		$v = preg_replace( '/\s+/u', ' ', trim( wp_strip_all_tags( (string) $v ) ) );
+		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $v ) : strtolower( $v );
+	}
+
+	/**
+	 * Does a split listing's title lack its variation? (#77438: Fix Listing Title + "Title mismatch" view)
+	 * True when the title is the bare parent title or the parent's custom eBay title, or when it misses
+	 * one of the listing's stored attribute values. Without stored attributes only the first rule applies.
+	 */
+	static function splitTitleIsBroken( $title, $variations, $parent_title = '', $ebay_title = '' ) {
+		$t = self::splitNorm( $title );
+		if ( $t === '' ) return false;
+		foreach ( array( $parent_title, $ebay_title ) as $bare ) {
+			$b = self::splitNorm( $bare );
+			if ( $b !== '' && $t === $b ) return true;
+		}
+		$attributes = self::splitStoredAttributes( $variations );
+		if ( ! is_array( $attributes ) ) return false;
+		foreach ( $attributes as $value ) {
+			if ( is_array( $value ) || is_object( $value ) ) continue;
+			$v = self::splitNorm( $value );
+			if ( $v === '' || $v === '_all_' ) continue;
+			if ( strpos( $t, $v ) === false ) return true;
+		}
+		return false;
+	}
 
 	static function processSingleVariationTitle( $title, $variation_attributes ) {
 
@@ -2373,6 +2867,9 @@ class ListingsModel extends WPL_Model {
     static function queueChangedListings() {
         WPLE()->logger->info('Running queueChangedListings');
 
+        // listings that could not be sent because the connection to eBay failed (#78528)
+        WPLE_ConnectionRetry::queueDue();
+
         if ( ! get_option( 'wplister_background_revisions', 0 ) ) {
             WPLE()->logger->info('Background revisions disabled. Skipping.');
             return;
@@ -2566,7 +3063,8 @@ class ListingsModel extends WPL_Model {
 			$data['quantity'] = min( $max , intval( ProductWrapper::getStock( $post_id ) ) );
 
 			// update listing quantity properly - using setListingQuantity() which regards current quantity_sold
-			self::setListingQuantity( $post_id, $data['quantity'] );
+			// pass this row's own account so sibling listings under other accounts are not touched (#77653)
+			self::setListingQuantity( $post_id, $data['quantity'], $data['account_id'] );
 			unset( $data['quantity'] );
 		}
 

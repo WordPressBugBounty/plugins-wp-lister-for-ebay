@@ -23,7 +23,12 @@ class EbayMarketplaceModel extends WPL_Model {
     private $api_config;
 
     public function __construct( $wple_account_id ) {
-        $account = WPLE()->accounts[ $wple_account_id ];
+        // Nothing instantiates this class today - the conditions map is fetched in
+        // EbayCategoriesModel::getConditionsMapForSite() with wp_remote_get. It is
+        // patched anyway so that a future caller does not inherit the stale-token
+        // read: WPLE()->accounts is a per-request snapshot that a mint never
+        // refreshes, getAccount() reads past it.
+        $account = WPLE_eBayAccount::getAccount( $wple_account_id );
 
         $this->wpl_account  = $account;
         $this->api_url      = $account->sandbox_mode

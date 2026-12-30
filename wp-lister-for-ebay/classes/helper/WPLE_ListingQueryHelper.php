@@ -243,6 +243,11 @@ class WPLE_ListingQueryHelper {
 	}
 
 	// get limited $item arrays for applyProfileToItem()
+	// #74542: also include 'failed' listings that never reached eBay (no ebay_id). Before,
+	// saving a profile skipped them, so a failed listing kept sending the old profile copy
+	// (e.g. an item specific the seller had just removed) until "Re-apply profile" was run
+	// by hand. applyProfileToListing() sets such a listing back to 'prepared', exactly like
+	// the manual bulk action. Failed revisions of live items (ebay_id set) are left alone.
 	static function getAllPreparedWithProfile( $profile_id ) {
 		global $wpdb;
 		$table = $wpdb->prefix . self::TABLENAME;
@@ -250,7 +255,8 @@ class WPLE_ListingQueryHelper {
 		$items = $wpdb->get_results( $wpdb->prepare("
 			SELECT id, post_id, locked, variations, status 
 			FROM $table
-			WHERE status = 'prepared'
+			WHERE ( status = 'prepared'
+			     OR ( status = 'failed' AND ( ebay_id IS NULL OR ebay_id = '' OR ebay_id = '0' ) ) )
 			  AND profile_id = %s
 			ORDER BY id DESC
 		", $profile_id
@@ -472,6 +478,25 @@ class WPLE_ListingQueryHelper {
 	}
 
 
+	/**
+	 * #77707: number of products with more than one listing in the same account. Not capped:
+	 * getAllDuplicateProducts() stops at 1000 for the details list, so its size is no count.
+	 */
+	static function countDuplicateProducts() {
+		global $wpdb;
+		$table = $wpdb->prefix . self::TABLENAME;
+
+		return (int) $wpdb->get_var("
+			SELECT COUNT(*) FROM (
+				SELECT post_id
+				FROM $table
+				WHERE status <> 'archived'
+				GROUP BY post_id, account_id
+				HAVING COUNT(*) > 1
+			) dupes
+		");
+	}
+
 	static function getAll() {
 		global $wpdb;
 		$table = $wpdb->prefix . self::TABLENAME;
@@ -645,6 +670,32 @@ class WPLE_ListingQueryHelper {
      * @param $post_id
      * @return array|object|stdClass[]|null
      */
+	/**
+	 * IDs of split listings (not archived) whose title does not name their variation (#77438).
+	 * Same test as the "Fix Listing Title" row action: ListingsModel::splitTitleIsBroken().
+	 */
+	static function getSplitTitleMismatchIDs() {
+		global $wpdb;
+		static $cache = null;
+		if ( $cache !== null ) return $cache;
+		$table = $wpdb->prefix . self::TABLENAME;
+		$rows  = $wpdb->get_results( "
+			SELECT l.id, l.auction_title, l.variations, p.post_title AS parent_title, pm.meta_value AS ebay_title
+			FROM $table l
+			LEFT JOIN {$wpdb->posts} p ON p.ID = l.parent_id
+			LEFT JOIN {$wpdb->postmeta} pm ON pm.post_id = l.parent_id AND pm.meta_key = '_ebay_title'
+			WHERE l.parent_id > 0
+			  AND l.status <> 'archived'
+		" );
+		$ids = array();
+		foreach ( (array) $rows as $row ) {
+			if ( ListingsModel::splitTitleIsBroken( $row->auction_title, $row->variations, (string) $row->parent_title, (string) $row->ebay_title ) ) {
+				$ids[] = (int) $row->id;
+			}
+		}
+		return $cache = $ids;
+	}
+
 	static function getAllListingsFromParentID( $post_id ) {
 		global $wpdb;
 		$table = $wpdb->prefix . self::TABLENAME;
@@ -1079,6 +1130,17 @@ class WPLE_ListingQueryHelper {
 			FROM $table
 			WHERE status <> 'archived'
 		");
+		// #77707: listings of products that have more than one listing in the same account
+		$summary->duplicates = (int) $wpdb->get_var("
+			SELECT COUNT( l.id )
+			FROM $table l
+			WHERE l.status <> 'archived' AND l.post_id > 0
+			  AND EXISTS ( SELECT 1 FROM $table d WHERE d.post_id = l.post_id AND d.account_id = l.account_id AND d.status <> 'archived' AND d.id <> l.id )
+		");
+
+		// #77438: split listings whose title does not name their variation
+		$summary->title_mismatch = count( self::getSplitTitleMismatchIDs() );
+
 		$summary->total_items = $total_items;
 
         $summary = apply_filters_deprecated( 'wplister_status_summary', array($summary), '2.8.4', 'wple_status_summary' );
@@ -1135,6 +1197,13 @@ class WPLE_ListingQueryHelper {
 			$where_sql = "WHERE locked = '1' AND status <> 'archived' ";
 		} elseif ( $listing_status == 'unlocked' ) {
             $where_sql = "WHERE locked <> '1' AND status <> 'archived' ";
+        } elseif ( $listing_status == 'duplicates' ) {
+            // #77707: listings whose product has another listing (not archived) in the same account
+            $where_sql = "WHERE l.status <> 'archived' AND l.post_id > 0 AND EXISTS ( SELECT 1 FROM $table d WHERE d.post_id = l.post_id AND d.account_id = l.account_id AND d.status <> 'archived' AND d.id <> l.id ) ";
+        } elseif ( $listing_status == 'title_mismatch' ) {
+            // #77438: split listings whose title does not name their variation
+            $mismatch_ids = array_map( 'intval', self::getSplitTitleMismatchIDs() );
+            $where_sql = $mismatch_ids ? "WHERE l.id IN (" . implode( ',', $mismatch_ids ) . ") " : "WHERE 1 = 0 ";
         } elseif ( $listing_status == 'error' ) {
             $where_sql = "WHERE last_errors LIKE '%s:5:\"Error\"%' AND status IN ('published','changed','prepared','verified')";
         } else {
@@ -1176,11 +1245,27 @@ class WPLE_ListingQueryHelper {
 				";
 			}
 
-			// Search for specific listings using their IDs - prepend with a # and separate IDs with a comma #27009
-			if ( strpos( $search_query, '#' ) === 0 && strpos( $search_query, ',' ) !== false ) {
-			    $search_query = ltrim( $search_query, '#' );
-			    $ids = array_map( 'trim', explode( ',', $search_query ) );
+			// Search for specific listings using their IDs - prepend with a #. ONE id is enough,
+			// several are separated with a comma. #27009 #77707
+			//
+			// #77707 (a): the comma used to be required as well, so a single "#12345" fell through
+			// to parse_search() carrying the literal term "#12345" - the '#' is only stripped inside
+			// this branch - and ebay_id/post_id are numeric, so LIKE '%#12345%' matches nothing at
+			// all. That is why exact ID search read as "not searchable" to customers.
+			//
+			// #77707 (b): empty elements are dropped and ids have to be digits. A trailing comma
+			// used to leave an empty element, and MySQL casts "l.ebay_id = ''" to 0 - every
+			// PREPARED listing has ebay_id = 0 - so "#12345," quietly returned the whole prepared
+			// list, one select-all away from bulk-archiving listings nobody searched for.
+			$ids = array();
+			if ( strpos( $search_query, '#' ) === 0 ) {
+			    $ids = array_filter(
+			        array_map( 'trim', explode( ',', ltrim( $search_query, '#' ) ) ),
+			        function ( $id ) { return ctype_digit( $id ) && (int) $id > 0; }
+			    );
+			}
 
+			if ( ! empty( $ids ) ) {
 			    $where_sql .= " AND ( l.ebay_id = '-1' ";
 
 			    foreach ( $ids as $id ) {
@@ -1189,7 +1274,9 @@ class WPLE_ListingQueryHelper {
 
                 $where_sql .= ")";
             } else {
-			    $where_sql .= self::parse_search( $search_query, $sku_sorting );
+                // #77501: exact SKU / UPC / EAN / GTIN match, including the codes of variations
+                $identifier_keys = apply_filters( 'wple_listings_search_identifier_keys', array( '_sku', '_ebay_upc', '_ebay_ean', '_global_unique_id' ) );
+			    $where_sql .= self::parse_search( $search_query, $sku_sorting, is_array( $identifier_keys ) ? array_filter( $identifier_keys ) : array() );
 			    //$where_sql .= $sku_where;
             }
 		}
@@ -1215,6 +1302,12 @@ class WPLE_ListingQueryHelper {
                 GROUP BY p_var.post_parent
             ) var_stock ON var_stock.post_parent = l.post_id";
             $orderby = 'CASE WHEN COALESCE(var_stock.variation_stock, 0) > 0 THEN var_stock.variation_stock ELSE l.quantity - COALESCE(l.quantity_sold, 0) END';
+        }
+
+        // #77707: the Duplicates view keeps the listings of one product together
+        if ( $listing_status == 'duplicates' && empty( $filters['orderby'] ) ) {
+            $orderby = 'l.post_id';
+            $order   = 'ASC, l.account_id ASC, l.id ASC';
         }
 
         // get items
@@ -1350,7 +1443,7 @@ class WPLE_ListingQueryHelper {
     }
 
     // Based on WP_Query::parse_search()
-    static function parse_search( $s = '', $sku_search = false ) {
+    static function parse_search( $s = '', $sku_search = false, $identifier_keys = array() ) {
         global $wpdb;
 
         $search = '';
@@ -1385,6 +1478,18 @@ class WPLE_ListingQueryHelper {
                 $sku_where = "$andor_op pm.meta_value $like_op '{$like}'";
             }
 
+            // #77501: exact SKU / UPC / EAN / GTIN match - on the listed product and on the
+            // variations inside a listing with variations, whose codes sit on the variation.
+            // For a one-word search, and in longer searches for the words with a digit, so a
+            // plain multi-word title search costs nothing extra.
+            $identifier_where = '';
+            if ( ! empty( $identifier_keys ) && ( count( $search_terms ) === 1 || preg_match( '/\d/', $term ) ) ) {
+                $keys_sql = "'" . implode( "','", array_map( 'esc_sql', $identifier_keys ) ) . "'";
+                $exact    = esc_sql( wp_unslash( $term ) );
+                $identifier_where = "$andor_op l.post_id IN ( SELECT im.post_id FROM {$wpdb->postmeta} im WHERE im.meta_key IN ( $keys_sql ) AND im.meta_value = '{$exact}' )
+                    $andor_op l.post_id IN ( SELECT iv.post_parent FROM {$wpdb->posts} iv INNER JOIN {$wpdb->postmeta} ivm ON ivm.post_id = iv.ID WHERE iv.post_type = 'product_variation' AND ivm.meta_key IN ( $keys_sql ) AND ivm.meta_value = '{$exact}' )";
+            }
+
 			$desc_where = '';
 			if ( apply_filters( 'wple_listings_search_description', false ) ) {
 				$desc_where = "$andor_op ps.post_content $like_op '{$like}'";
@@ -1399,6 +1504,7 @@ class WPLE_ListingQueryHelper {
                     $andor_op (l.status $like_op '{$like}')
                     $andor_op (l.post_id $like_op '{$like}')
                     $sku_where
+                    $identifier_where
                     $desc_where
                 )";
 

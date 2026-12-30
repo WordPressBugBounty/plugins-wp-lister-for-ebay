@@ -369,7 +369,7 @@
                                     jQuery('#itmSpecs_value_'+spec.id).autocomplete({ source: spec.recommendedValues });
                                 }
 
-								// fix JS Syntax error for values that contain single quotes (like "Kim's Brand")
+								// fix JS Syntax error for values that contain single quotes (like "Example's Brand")
 								if ( 'string' == typeof spec.setValue ) {
 									spec.setValue = spec.setValue.replace(/'/g, "\\'");
 								}

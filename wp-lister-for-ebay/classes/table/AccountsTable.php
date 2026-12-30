@@ -163,6 +163,12 @@ class WPLE_AccountsTable extends WP_List_Table {
             $title .= '<br/><a href="'. $edit_url .'">Connect with eBay to get a new token.</a>';
         }
 
+        // grant from before the 2025-12-07 scope fix, confirmed by the daily probe (cached state, no API call here)
+        $scope_hint = WPLE_ScopeHealth::inlineHint( (object) $item );
+        if ( $scope_hint ) {
+            $title .= '<br>' . $scope_hint . '<br><a href="' . esc_url( WPLE_TokenHealth::reconnectUrl( $item['id'] ) ) . '">' . esc_html__( 'Reconnect now', 'wp-lister-for-ebay' ) . '</a>';
+        }
+
         //Return the title contents
         return sprintf('%1$s %2$s',
             /*$1%s*/ $title,
@@ -172,7 +178,12 @@ class WPLE_AccountsTable extends WP_List_Table {
 
     function column_site($item){
 
-        $button = '<a href="#" data-site_id="'.$item['site_id'].'" data-account_id="'.$item['id'].'" class="btn_update_ebay_data_for_site">'.__( 'Refresh Details', 'wp-lister-for-ebay' ).'</a>';
+        // The label predates what this link actually does: it runs the full
+        // updateEbayData job, which rebuilds the eBay category cache for this
+        // account's site as well. Said in the tooltip rather than the label so the
+        // existing translations of "Refresh Details" are not thrown away. See #77669.
+        $title  = esc_attr__( 'Downloads eBay site details and rebuilds the eBay category cache for this account. Existing product-to-category mappings are not affected.', 'wp-lister-for-ebay' );
+        $button = '<a href="#" title="'.$title.'" data-site_id="'.$item['site_id'].'" data-account_id="'.$item['id'].'" class="btn_update_ebay_data_for_site">'.__( 'Refresh Details', 'wp-lister-for-ebay' ).'</a>';
 
         // return sprintf('%1$s &nbsp;<span style="color:silver">ID: %2$s</span><br>%3$s',
         return sprintf('%1$s<br>%3$s',

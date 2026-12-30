@@ -50,9 +50,6 @@ class EbayMediaApi {
 		// misread as a staged rollout on eBay's side.
 		// getAccount() reads PAST that array: update() drops the object cache entry when
 		// a token is written (eBayAccount.php:269), so the next read comes from the DB.
-		// Measured twice on this codebase: 36d862d9e (2026-08-08, taxonomy/GPSR) and
-		// again by wash on the bytes of this branch, 2026-11-03
-		// (/home/shared/2026-11-03-77821-mediaapi-token-klickpfad-WASH.md).
 		$account = WPLE_eBayAccount::getAccount( $account_id );
 
 		$this->wpl_account  = $account;
@@ -67,7 +64,7 @@ class EbayMediaApi {
 
 		// The Media API is served from TWO production hosts and they are NOT
 		// interchangeable per resource. Measured 2026-10-28 against live account 19
-		// (#77821, probe in ~dave/wple-77821-media-probe-2026-10-28/):
+		// (#77821):
 		//
 		//   POST api.ebay.com /document                     -> 400 + API_MEDIA error body (served)
 		//   POST api.ebay.com /image/create_image_from_url   -> 404, ZERO bytes

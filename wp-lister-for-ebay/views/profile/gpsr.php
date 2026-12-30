@@ -100,7 +100,7 @@
         foreach ( $documents as $document ):
             $selected = in_array( $document->getId(), (array)$item_details['gpsr_documents'] );
             ?>
-            <option <?php selected( $selected, true ); ?> value="<?php esc_attr_e( $document->getId() ); ?>"><?php esc_attr_e( $document->getAttachment()->filename .' - '. $document->getDocumentType() ); ?></option>
+            <option <?php selected( $selected, true ); ?> value="<?php esc_attr_e( $document->getId() ); ?>"><?php esc_attr_e( $document->getFilename() .' - '. $document->getDocumentType() ); ?></option>
         <?php endforeach; ?>
     </select>
     <a href="#" class="button" id="show_documents_modal"><?php _e( 'Manage', 'wp-lister-for-ebay' ); ?></a>
@@ -195,6 +195,7 @@
         <?php echo __( 'Signal Word', 'wp-lister-for-ebay' ); ?>
     </label>
     <select id="wpl-text-gpsr_hazmat_signalword" name="wpl_e2e_gpsr_hazmat_signalword" class="wple_chosen_select" >
+        <option <?php selected( $item_details['gpsr_hazmat_signalword'] ?? '', '' ); ?> value=""><?php echo __( '-- none --', 'wp-lister-for-ebay' ); ?></option>
         <?php
         foreach ( $wpl_hazardous_materials_labels['signal_words'] as $signal_word ):
         ?>

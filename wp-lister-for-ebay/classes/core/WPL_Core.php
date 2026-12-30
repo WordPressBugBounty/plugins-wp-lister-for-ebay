@@ -115,34 +115,135 @@ class WPL_Core {
 							 $account_id );
 	}
 	
+	/** For everything that always stopped on a staging site: scheduled tasks, stock updates after a sale */
 	public function isStagingSite() {
-		$staging_site_pattern = get_option('wplister_staging_site_pattern');
-		if ( ! $staging_site_pattern ) {
-			update_option('wplister_staging_site_pattern','staging'); // if no pattern set, use default 'staging'
-			return false;
+		return in_array( self::stagingSiteState(), array( 'yes', 'ask_blocked' ), true );
+	}
+
+	/** For everything that only stops since the rules changed. While the question is open, that goes on as before. */
+	public function isConfirmedStagingSite() {
+		return 'yes' === self::stagingSiteState();
+	}
+
+	/** The pattern somebody saved or confirmed since the rules of the pattern changed */
+	const STAGING_APPLIED_OPTION = 'wplister_staging_pattern_applied';
+	/** Hash of pattern and address where the answer was "No, this is my live shop" */
+	const STAGING_LIVE_OPTION    = 'wplister_staging_pattern_live';
+
+	/** true while WP-Lister itself writes the default pattern: nobody saved that one */
+	public static $writing_default_pattern = false;
+
+	/**
+	 * Is this a staging site?
+	 *
+	 * The pattern matches more addresses than it used to (upper and lower case, slashes, a whole address). A live shop
+	 * with such a pattern must not stop its sync because of an update, so a pattern from before the update only counts
+	 * if it matched then, or after somebody said so: see WPLE_StagingQuestion.
+	 *
+	 * A pattern from before the update that is the complete address of this site matched then, too. But some sellers
+	 * entered the address of their live shop there, so WP-Lister asks and does not stop more than it did before.
+	 *
+	 * @return string 'yes', 'no', 'ask' (matches, but only by the new rules), 'ask_blocked' (the address of this site,
+	 *                matched before) or 'live' (one of these two, answered with no)
+	 */
+	public static function stagingSiteState() {
+		$pattern = get_option( 'wplister_staging_site_pattern' );
+		if ( ! $pattern ) {
+			$pattern = 'staging'; // if no pattern set, use default 'staging'
+			self::$writing_default_pattern = true;
+			update_option( 'wplister_staging_site_pattern', $pattern );
+			self::$writing_default_pattern = false;
 		}
 
-        /**
-         * Use bloginfo(url) to test agains the staging site URL pattern instead of only matching domains/subdomains
-         */
-        $url = get_bloginfo( 'url' );
+		// the whole address, not only the domain: a staging site can be a folder of the live site
+		$url = get_bloginfo( 'url' );
+		if ( false !== stripos( $url, 'wpstagecoach.com' ) ) return 'yes';
 
-        // (DEPRECATED)Fallback to parsing the siteurl if SERVER_NAME is unavailable #41332
-        /*if ( !empty( $_SERVER['SERVER_NAME'] ) ) {
-		    $domain = $_SERVER['SERVER_NAME'];
-        } else {
-		    $parts = parse_url( get_bloginfo( 'siteurl' ) );
-		    $domain = $parts['host'];
-        }*/
+		$matches = self::stagingPatternMatches( $pattern, $url );
+		if ( $pattern === get_option( self::STAGING_APPLIED_OPTION ) ) return $matches ? 'yes' : 'no';
+		$before = self::stagingPatternMatchedBefore( $pattern, $url );
+		if ( $before && ! self::isOwnAddress( $pattern, $url ) ) return 'yes';
+		if ( ! $before && ! $matches ) return 'no';
+		if ( self::stagingAnswerHash() === get_option( self::STAGING_LIVE_OPTION ) ) return 'live';
 
-		if ( preg_match( "#". preg_quote( $staging_site_pattern, '#' ) ."#", $url ) ) {
-			return true;
+		return $before ? 'ask_blocked' : 'ask';
+	}
+
+	/** Is the pattern the complete address of this site, with or without http:// and www.? */
+	private static function isOwnAddress( $pattern, $url ) {
+		$clean = function ( $address ) {
+			return rtrim( preg_replace( '#^(https?://)?(www\.)?#', '', strtolower( trim( (string) $address ) ) ), '/' );
+		};
+		return $clean( $pattern ) === $clean( $url );
+	}
+
+	/** A hash, so that search and replace on a copy of the shop can not carry the answer over to the new address */
+	public static function stagingAnswerHash() {
+		return md5( get_option( 'wplister_staging_site_pattern' ) . '|' . get_bloginfo( 'url' ) );
+	}
+
+	/** Did a pattern match before the rules changed (3.8.22-beta20)? */
+	private static function stagingPatternMatchedBefore( $pattern, $url ) {
+		return false !== strpos( $url, $pattern );
+	}
+
+	/**
+	 * Is $url the address of a staging site? The pattern is a part of the address (domain and folder), or the
+	 * whole address as copied from the browser. Upper and lower case do not matter.
+	 *
+	 * @param string $pattern
+	 * @param string $url
+	 * @return bool
+	 */
+	public static function stagingPatternMatches( $pattern, $url ) {
+		$scheme = '#^https?://#';
+		$typed  = strtolower( trim( (string) $pattern ) );
+		$text   = preg_replace( $scheme, '', $typed );
+		$url    = preg_replace( $scheme, '', strtolower( trim( (string) $url ) ) );
+		$pasted = $text !== $typed;
+
+		if ( $pasted ) {
+			$text = preg_replace( '#([?\#]|/wp-admin|/wp-login\.php).*$#', '', $text );
+			$text = preg_replace( '#^www\.#', '', $text );
+			$url  = preg_replace( '#^www\.#', '', $url );
 		}
-		if ( preg_match( "/wpstagecoach.com/", $url ) ) {
-			return true;
+		$text = rtrim( $text, '/' );
+		if ( '' === $text ) return false;
+
+		// A whole address has to match from its beginning: https://shop.com is not a part of https://test.shop.com
+		$position = strpos( $url, $text );
+		return $pasted ? 0 === $position : false !== $position;
+	}
+
+	/**
+	 * What the settings pages say below the pattern.
+	 *
+	 * @return array match (bool) and message
+	 */
+	public function stagingSiteStatus() {
+		$state = self::stagingSiteState();
+		$match = 'yes' === $state;
+		$site  = preg_replace( '#^https?://#', '', get_bloginfo( 'url' ) );
+
+		if ( in_array( $state, array( 'ask', 'ask_blocked', 'live' ), true ) ) {
+			return array(
+				'match'   => false,
+				'message' => 'live' !== $state
+					? WPLE_StagingQuestion::question()
+					/* translators: %s: address of this site */
+					: sprintf( __( 'This site (%s) matches the pattern, but you said that it is your live shop. WP-Lister sends changes to eBay as usual.', 'wp-lister-for-ebay' ), $site ),
+				'answers' => WPLE_StagingQuestion::answers( $state ),
+			);
 		}
 
-		return false;
+		return array(
+			'match'   => $match,
+			'message' => $match
+				/* translators: %s: address of this site */
+				? sprintf( __( 'This site (%s) matches the pattern, so WP-Lister treats it as a staging site: no automatic updates to eBay, no scheduled order import, and no WooCommerce orders from "Update orders". If this is your live shop, please change the pattern.', 'wp-lister-for-ebay' ), $site )
+				/* translators: %s: address of this site */
+				: sprintf( __( 'This site (%s) does not match the pattern, so WP-Lister works here as in a live shop and sends changes to eBay.', 'wp-lister-for-ebay' ), $site ),
+		);
 	}
 
 

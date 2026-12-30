@@ -191,16 +191,33 @@ class EbayOrdersModel extends WPL_Model {
 			WPLE()->logger->info( "** count_skipped : ".$this->count_skipped );
 			WPLE()->logger->info( "** count_failed  : ".$this->count_failed );
 
-			// fetch next page recursively - only in days mode, or if no new orders have been fetched yet
-			if ( $res->HasMoreOrders && ( ! $is_cron_job || $this->count_inserted == 0 ) ) {
+			// fetch next page recursively.
+			// Cron mode used to stop after the first page that inserted a new order. The next run
+			// starts at the newest LastTimeModified in the database, so orders on page 2+ that were
+			// older than that were never fetched (a backlog larger than the page size lost orders, #77995).
+			// Now cron follows HasMoreOrders too, capped per run to keep the request time bounded.
+			if ( $res->HasMoreOrders && self::shouldFetchNextPage( $is_cron_job, $this->current_page ) ) {
 				$this->current_page++;
 				$this->updateOrders( $session, $days, $this->current_page );
+			} elseif ( $res->HasMoreOrders ) {
+				WPLE()->logger->warn( '*** Cron order sync stopped at page '.$this->current_page.' of '.$this->total_pages.' (wplister_fetch_orders_max_pages). Run "Update orders" manually with a number of days to fetch the rest.' );
 			}
 
 
 		} else {
 			WPLE()->logger->error( "Error on orders update".print_r( $res, 1 ) );
 		}
+	}
+
+	/**
+	 * Whether to fetch the next GetOrders page. Manual (days / order IDs) runs follow every page;
+	 * cron runs follow up to wplister_fetch_orders_max_pages pages (default 20, i.e. 1000 orders at page size 50).
+	 */
+	static function shouldFetchNextPage( $is_cron_job, $current_page ) {
+		if ( ! $is_cron_job ) return true;
+		$max_pages = intval( get_option( 'wplister_fetch_orders_max_pages', 20 ) );
+		if ( $max_pages < 1 ) $max_pages = 20;
+		return $current_page < $max_pages;
 	}
 
 	// function handlePaginationResultType( $type, $Detail ) {
@@ -247,7 +264,176 @@ class EbayOrdersModel extends WPL_Model {
 		$this->insertOrUpdate( $data, $Detail );
 	}
 
+	/**
+	 * Insert or update one eBay order - but never for the same eBay OrderID in two runs at once #72849
+	 *
+	 * Two overlapping order imports (cron + manual "Update orders", or two cron runs after a reconnect with a
+	 * backlog) used to process the same eBay order in parallel: both runs found no processed transaction and
+	 * no WooCommerce order yet, so both reduced stock and both created a WooCommerce order.
+	 * A second run for the same OrderID now waits until the first one is done, then sees its results.
+	 * The guard also covers every line item (OrderLineItemID / TransactionID) of the order, so a combined order
+	 * (new OrderID) and the original single order can't reduce stock for the same sale in parallel either.
+	 */
 	function insertOrUpdate( $data, $Detail ) {
+		$ebay_order_id = $data['order_id'];
+		$guard_keys    = self::getOrderGuardKeys( $data );
+
+		if ( ! self::acquireOrderGuards( $guard_keys ) ) {
+			WPLE()->logger->warn( 'insertOrUpdate(): eBay order '.$ebay_order_id.' is being processed by another run - skipped in this run' );
+			$this->addToReport( 'skipped', $data );
+			return false;
+		}
+
+		try {
+			return $this->insertOrUpdateGuarded( $data, $Detail );
+		} finally {
+			self::releaseOrderGuards( $guard_keys );
+		}
+	}
+
+	/**
+	 * Guard keys for one eBay order: the OrderID plus one key per line item #72849
+	 * Sorted, so two runs always take them in the same order.
+	 */
+	static function getOrderGuardKeys( $data ) {
+		$keys    = array( (string) $data['order_id'] );
+		$Details = isset( $data['details'] ) ? maybe_unserialize( $data['details'] ) : false;
+
+		// Read the property into a variable first, then test the variable. $Details is an EbatNs
+		// OrderType: TransactionArray is a protected property behind __get(), and EbatNs_SimpleType
+		// has no __isset() - so empty( $Details->TransactionArray ) is ALWAYS true on the real object
+		// and the line item keys were never taken. Do not put isset()/empty() back on the property.
+		$transactions = is_object( $Details ) ? $Details->TransactionArray : null;
+
+		if ( is_array( $transactions ) ) {
+			foreach ( $transactions as $Transaction ) {
+				if ( ! is_object( $Transaction ) ) continue;
+				$transaction_id = TransactionsModel::getRealTransactionID( $Transaction->TransactionID, $Transaction->OrderLineItemID );
+				if ( $transaction_id ) $keys[] = 'line:' . $transaction_id;
+			}
+		}
+
+		$keys = array_values( array_unique( $keys ) );
+		sort( $keys, SORT_STRING );
+		return $keys;
+	}
+
+	static function acquireOrderGuards( $keys, $max_wait = null ) {
+		$taken = array();
+		foreach ( $keys as $key ) {
+			if ( ! self::acquireOrderGuard( $key, $max_wait ) ) {
+				foreach ( array_reverse( $taken ) as $k ) self::releaseOrderGuard( $k );
+				return false;
+			}
+			$taken[] = $key;
+		}
+		return true;
+	}
+
+	static function releaseOrderGuards( $keys ) {
+		foreach ( array_reverse( $keys ) as $key ) self::releaseOrderGuard( $key );
+	}
+
+	const ORDER_GUARD_PREFIX    = 'wple_order_guard_';
+	const ORDER_GUARD_STALE_SEC = 600; // a guard older than 10 minutes belongs to a run that died
+
+	static $held_order_guards = array();
+	static $order_guard_shutdown_registered = false;
+
+	/**
+	 * Take the per-eBay-order guard #72849
+	 *
+	 * INSERT IGNORE on the unique option_name is atomic in MySQL - exactly one of two concurrent runs gets the row
+	 * (same pattern as WP_Upgrader::create_lock()). add_option() is not usable here: it runs
+	 * INSERT ... ON DUPLICATE KEY UPDATE, which succeeds for the second run as well.
+	 *
+	 * @param string $ebay_order_id
+	 * @param int|null $max_wait seconds to wait for another run to finish this order
+	 * @return bool true if this run may process the order
+	 */
+	static function acquireOrderGuard( $ebay_order_id, $max_wait = null ) {
+		global $wpdb;
+		$name = self::ORDER_GUARD_PREFIX . md5( $ebay_order_id );
+
+		// re-entrant within the same request
+		if ( isset( self::$held_order_guards[ $name ] ) ) {
+			self::$held_order_guards[ $name ]['depth']++;
+			return true;
+		}
+
+		if ( $max_wait === null ) {
+			$max_wait = (int) apply_filters( 'wple_order_guard_max_wait', 30, $ebay_order_id );
+		}
+		$deadline  = microtime( true ) + $max_wait;
+		$took_over = false;
+
+		while ( true ) {
+			$token  = time() . '|' . uniqid( '', true );
+			$result = $wpdb->query( $wpdb->prepare(
+				"INSERT IGNORE INTO `{$wpdb->options}` ( `option_name`, `option_value`, `autoload` ) VALUES ( %s, %s, 'no' )",
+				$name, $token
+			) );
+
+			if ( $result === false ) {
+				// DB error - don't block order processing because of the guard, behave as before
+				WPLE()->logger->error( 'acquireOrderGuard(): could not write guard for eBay order '.$ebay_order_id.' - MySQL said: '.$wpdb->last_error );
+				self::$held_order_guards[ $name ] = array( 'token' => false, 'depth' => 1 );
+				return true;
+			}
+
+			if ( $result ) {
+				self::$held_order_guards[ $name ] = array( 'token' => $token, 'depth' => 1 );
+				if ( ! self::$order_guard_shutdown_registered ) {
+					register_shutdown_function( array( __CLASS__, 'releaseAllOrderGuards' ) );
+					self::$order_guard_shutdown_registered = true;
+				}
+				return true;
+			}
+
+			// held by another run - take it over once if it is stale (run died without releasing it)
+			$current = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM `{$wpdb->options}` WHERE option_name = %s", $name ) );
+			if ( ! $took_over && $current !== null && (int) $current < time() - self::ORDER_GUARD_STALE_SEC ) {
+				WPLE()->logger->warn( 'acquireOrderGuard(): removing stale guard for eBay order '.$ebay_order_id.' ('.$current.')' );
+				$wpdb->query( $wpdb->prepare( "DELETE FROM `{$wpdb->options}` WHERE option_name = %s AND option_value = %s", $name, $current ) );
+				$took_over = true;
+				continue;
+			}
+
+			if ( microtime( true ) >= $deadline ) {
+				return false;
+			}
+			usleep( 250000 );
+		}
+	}
+
+	static function releaseOrderGuard( $ebay_order_id ) {
+		global $wpdb;
+		$name = self::ORDER_GUARD_PREFIX . md5( $ebay_order_id );
+
+		if ( ! isset( self::$held_order_guards[ $name ] ) ) return;
+		if ( --self::$held_order_guards[ $name ]['depth'] > 0 ) return;
+
+		$token = self::$held_order_guards[ $name ]['token'];
+		unset( self::$held_order_guards[ $name ] );
+
+		// only remove our own guard - never one a later run has taken over
+		if ( $token ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM `{$wpdb->options}` WHERE option_name = %s AND option_value = %s", $name, $token ) );
+		}
+	}
+
+	// release guards left behind by a fatal error or timeout in this request
+	static function releaseAllOrderGuards() {
+		global $wpdb;
+		foreach ( self::$held_order_guards as $name => $guard ) {
+			if ( $guard['token'] ) {
+				$wpdb->query( $wpdb->prepare( "DELETE FROM `{$wpdb->options}` WHERE option_name = %s AND option_value = %s", $name, $guard['token'] ) );
+			}
+		}
+		self::$held_order_guards = array();
+	}
+
+	function insertOrUpdateGuarded( $data, $Detail ) {
 		global $wpdb;
 
 		WPLE()->logger->info( 'insertOrUpdate() ' . $data['order_id'] );
@@ -489,7 +675,7 @@ class EbayOrdersModel extends WPL_Model {
 	    /******/
 
 
-	} // insertOrUpdate()
+	} // insertOrUpdateGuarded()
 
     /**
      * Listings are considered processed when the matching WC order's status is Completed
@@ -534,6 +720,18 @@ class EbayOrdersModel extends WPL_Model {
 		$from_name   = 'WP-Lister for eBay';
 		$from_email  = 'wplister@'.$site_domain;
 		$headers     = 'From: '.$from_name.' <'.$from_email.'>' . "\r\n";
+
+		// wplister@<domain> is a generated sender, not a mailbox. Without a Reply-To,
+		// every answer to this notification is lost (#78012).
+		// Deliberately the site's own admin address and NOT $to: $to may list a
+		// support address of the plugin vendor, and pointing Reply-To there would
+		// send the shop's answer away from the shop.
+		$reply_to    = get_bloginfo( 'admin_email' );
+		if ( is_email( $reply_to ) && strtolower( $reply_to ) != strtolower( $from_email ) ) {
+			// Bare address on purpose: a display name here would file the shop's own
+			// admin under the plugin's name in the recipient's help desk.
+			$headers .= 'Reply-To: '.$reply_to . "\r\n";
+		}
 		$attachments = array();
 
 		$message  = '';
@@ -557,6 +755,68 @@ class EbayOrdersModel extends WPL_Model {
 
     /******/
 
+
+	static function isHposEnabled() {
+		return class_exists( '\Automattic\WooCommerce\Utilities\OrderUtil' ) &&
+		       \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+	}
+
+	/**
+	 * Find the lowest WooCommerce order ID that has this order meta value - HPOS aware #72849
+	 *
+	 * With HPOS enabled the wc_orders_meta table is searched first; wp_postmeta is the fallback
+	 * (legacy storage, or orders created before the switch to HPOS).
+	 *
+	 * @return string|null order ID - check it with wooOrderExists() before using it
+	 */
+	static function findWooOrderIdByMeta( $meta_key, $meta_value ) {
+		global $wpdb;
+		$order_id = null;
+
+		if ( self::isHposEnabled() ) {
+			$meta_table = is_callable( array( '\Automattic\WooCommerce\Internal\DataStores\Orders\OrdersTableDataStore', 'get_meta_table_name' ) )
+				? \Automattic\WooCommerce\Internal\DataStores\Orders\OrdersTableDataStore::get_meta_table_name()
+				: $wpdb->prefix . 'wc_orders_meta';
+
+			$order_id = $wpdb->get_var( $wpdb->prepare("
+				SELECT order_id FROM {$meta_table}
+				WHERE meta_key   = %s
+				  AND meta_value = %s
+				ORDER BY order_id ASC
+				LIMIT 1
+			", $meta_key, $meta_value ) );
+		}
+
+		if ( ! $order_id ) {
+			$order_id = $wpdb->get_var( $wpdb->prepare("
+				SELECT post_id FROM {$wpdb->prefix}postmeta
+				WHERE meta_key   = %s
+				  AND meta_value = %s
+				ORDER BY post_id ASC
+				LIMIT 1
+			", $meta_key, $meta_value ) );
+		}
+
+		return $order_id;
+	} // findWooOrderIdByMeta()
+
+	/**
+	 * Existing (not trashed) WooCommerce order for an ebay_orders row - by stored post_id, then by _ebay_order_id meta #72849
+	 * Used by the manual "Create order" button, which used to create a second order without any check.
+	 *
+	 * @param array $ebay_order row from ebay_orders
+	 * @return int|false
+	 */
+	static function findExistingWooOrderId( $ebay_order ) {
+		if ( ! empty( $ebay_order['post_id'] ) && self::wooOrderExists( $ebay_order['post_id'] ) ) {
+			return (int) $ebay_order['post_id'];
+		}
+		if ( ! empty( $ebay_order['order_id'] ) ) {
+			$post_id = self::findWooOrderIdByMeta( '_ebay_order_id', $ebay_order['order_id'] );
+			if ( is_numeric( $post_id ) && self::wooOrderExists( $post_id ) ) return (int) $post_id;
+		}
+		return false;
+	} // findExistingWooOrderId()
 
 	// check if woocommcer order exists and has not been moved to the trash
 	static function wooOrderExists( $post_id ) {
@@ -739,6 +999,34 @@ class EbayOrdersModel extends WPL_Model {
 
 
 	// add order history entry
+	/**
+	 * Fire a hook after stock was already reduced for a sale #78407
+	 *
+	 * Callbacks on these hooks (our own eBay revise call, WP-Lister for Amazon, custom code) run in the middle of
+	 * an order import: stock is already reduced, but the transaction record and the WooCommerce order are not
+	 * created yet. An exception thrown from a callback used to abort the whole import there - stock stayed
+	 * reduced, the WooCommerce order was never created and the order history just ended. The failure is now
+	 * written to the log and the order history, and the import continues.
+	 *
+	 * @return bool true if all callbacks returned normally
+	 */
+	function doActionAfterSale( $order_id, $hook, ...$args ) {
+		try {
+			do_action( $hook, ...$args );
+			return true;
+		} catch ( \Throwable $e ) {
+			$where = basename( $e->getFile() ) . ':' . $e->getLine();
+			WPLE()->logger->error( "doActionAfterSale(): '$hook' threw " . get_class( $e ) . ' at ' . $where . ': ' . $e->getMessage() );
+			WPLE()->logger->error( $e->getTraceAsString() );
+
+			// the order details view prints history messages unescaped - escape the exception text here
+			$history_message = sprintf( "A callback on '%s' failed (%s: %s in %s). The order import continued.", esc_html( $hook ), esc_html( get_class( $e ) ), esc_html( $e->getMessage() ), esc_html( $where ) );
+			$history_details = array( 'hook' => $hook, 'args' => $args, 'exception' => get_class( $e ), 'message' => $e->getMessage(), 'file' => $e->getFile(), 'line' => $e->getLine() );
+			$this->addHistory( $order_id, 'hook_failed', $history_message, $history_details, false );
+			return false;
+		}
+	}
+
 	function addHistory( $order_id, $action, $msg, $details = array(), $success = true ) {
 		global $wpdb;
 		$table = $wpdb->prefix . self::TABLENAME;
@@ -837,7 +1125,7 @@ class EbayOrdersModel extends WPL_Model {
 		$data['CheckoutStatus']            = $Detail->CheckoutStatus->Status;
 
 		$data['ShippingService']           = $Detail->ShippingServiceSelected->ShippingService;
-		$data['ShippingAddress_City']      = $Detail->ShippingAddress->CityName;
+		$data['ShippingAddress_City']      = is_object( $Detail->ShippingAddress ) ? $Detail->ShippingAddress->CityName : ''; // #78609
 		$data['buyer_name']                = $Detail->Buyer->RegistrationAddress->Name ?? '';
 
 		// Access to StaticAlias has been deprecated by eBay
@@ -849,7 +1137,14 @@ class EbayOrdersModel extends WPL_Model {
 
 		// use buyer name from shipping address if registration address is empty
 		if ( $data['buyer_name'] == '' ) {
-			$data['buyer_name'] = $Detail->ShippingAddress->Name;
+			$ShippingAddress    = $Detail->ShippingAddress;
+			$data['buyer_name'] = is_object( $ShippingAddress ) ? (string) $ShippingAddress->Name : '';
+		}
+
+		// #78609: eBay can send an order without any address - use the buyer name on the order lines
+		if ( $data['buyer_name'] == '' && class_exists( 'WPL_WooOrderBuilder' ) ) {
+			$wob                = new WPL_WooOrderBuilder();
+			$data['buyer_name'] = $wob->getBuyerNameFromTransactions( $Detail );
 		}
 
 		// process transactions / items
@@ -1226,12 +1521,14 @@ class EbayOrdersModel extends WPL_Model {
 		if ( empty($new_order_data) ) return;
 
 		// only update specific status columns from $new_order_data
-		$data                         = array();
-		$data['CompleteStatus']       = $new_order_data['CompleteStatus'];
-		$data['CheckoutStatus']       = $new_order_data['CheckoutStatus'];
-		$data['eBayPaymentStatus']    = $new_order_data['eBayPaymentStatus'];
-		$data['PaymentMethod']        = $new_order_data['PaymentMethod'];
-		$data['LastTimeModified']     = $new_order_data['LastTimeModified'];
+		// copy only the columns the new order data carries: a missing key raised
+		// "Undefined array key" and wrote NULL over the stored value
+		$data = array();
+		foreach ( array( 'CompleteStatus', 'CheckoutStatus', 'eBayPaymentStatus', 'PaymentMethod', 'LastTimeModified' ) as $column ) {
+			if ( array_key_exists( $column, $new_order_data ) ) {
+				$data[ $column ] = $new_order_data[ $column ];
+			}
+		}
 
 		// $data['wp_order_id']          = $new_order_data['post_id'];
 		// $data['ShippingService']      = $new_order_data['ShippingService'];
@@ -1246,8 +1543,10 @@ class EbayOrdersModel extends WPL_Model {
 		self::updateByOrderId( $previous_order['order_id'], $data );
 
 		// add history record
-		$history_message = 'Order status has changed from '.$previous_order['CompleteStatus'].' to '.$data['CompleteStatus'];
-		$history_details = array( 'old_status' => $previous_order['CompleteStatus'], 'new_status' => $data['CompleteStatus'] );
+		$old_status      = $previous_order['CompleteStatus'] ?? '';
+		$new_status      = $data['CompleteStatus'] ?? $old_status;
+		$history_message = 'Order status has changed from '.$old_status.' to '.$new_status;
+		$history_details = array( 'old_status' => $old_status, 'new_status' => $new_status );
 
         $ordersModel = new EbayOrdersModel();
         $ordersModel->addHistory( $previous_order['order_id'], 'order_status_changed', $history_message, $history_details );
@@ -1464,6 +1763,17 @@ class EbayOrdersModel extends WPL_Model {
      * @param $order_id int
      * @return int|bool Returns the local listing's ID or FALSE if no matches are found
      */
+    /**
+     * post_id of a listing that processListingItem() already matched by eBay Item ID #78109
+     * (archived listings are not matched in the first place, see getListingIdFromEbayId())
+     */
+    protected function getPostIdForMatchedListing( $listing_id ) {
+        global $wpdb;
+        if ( ! $listing_id ) return false;
+        $post_id = $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->prefix}ebay_auctions WHERE id = %d AND status <> 'archived'", $listing_id ) );
+        return $post_id ? $post_id : false;
+    }
+
     private function getListingIdFromEbayId( $ebay_id, $sku = '', $order_id = 0 ) {
         global $wpdb;
 

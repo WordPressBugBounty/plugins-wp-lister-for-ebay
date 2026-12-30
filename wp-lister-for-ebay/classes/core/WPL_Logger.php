@@ -126,9 +126,9 @@ class WPL_Logger{
 	}
 
 	function error($msg=false){
-        // Log errors to WC_Logger
-        $logger = new WC_Logger();
-        if ( is_callable( array( $logger, 'error') ) ) {
+        // Log errors to WC_Logger, which does not exist while WooCommerce is switched off
+        $logger = class_exists( 'WC_Logger' ) ? new WC_Logger() : null;
+        if ( $logger && is_callable( array( $logger, 'error') ) ) {
             $log = $msg;
             if ( !is_scalar( $msg ) ) {
                 $log = print_r( $msg,1 );

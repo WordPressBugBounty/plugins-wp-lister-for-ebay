@@ -17,12 +17,12 @@ class JobsModel extends WPL_Model {
 		// handle string as job_key
 		if ( is_string( $job ) ) {
 			$this->item = $this->getItemByKey( $job );
-			return $this;
+			return;
 		}
 
 		// handle object as new job object
 		if ( is_object( $job ) ) {
-			return $this->insertJob( $job->jobname, $job->tasklist );
+			$this->insertJob( $job->jobname, $job->tasklist );
 		}
 
 	}

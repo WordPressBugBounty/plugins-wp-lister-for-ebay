@@ -212,7 +212,12 @@ jQuery( document ).ready(function () {
         // template is required
         var template_options = jQuery("input[name='wpl_e2e_template']");
         if( template_options.filter(':checked').length == 0 && !disable_errors){
-            alert('Please select a listing template.'); return false;
+            if ( jQuery('#wple_no_templates_hint').length ) {
+                alert('Please create a listing template first: use the "Create a listing template" link in the Template box, save the template, then reload this page and select it.');
+            } else {
+                alert('Please select a listing template in the Template box.');
+            }
+            return false;
         }
 
         return true;
@@ -267,7 +272,9 @@ function buildItemConditions() {
     var primary_category_id = jQuery('#ebay_category_id_1')[0].value;
     var conditions = CategoryConditionsData;
 
-    if ( ( ! conditions ) || ( conditions == 'none' ) ) {
+    // #77146: an empty condition list from eBay (json_encode(array()) gives []) means "no condition
+    // for this category" - show 'none' like the PHP view, not an empty or placeholder-only select
+    if ( ( ! conditions ) || ( conditions == 'none' ) || ( typeof conditions === 'object' && Object.keys( conditions ).length === 0 ) ) {
         jQuery('#wpl-text-condition_id').children().remove();
         jQuery('#wpl-text-condition_id').append( jQuery('<option/>').val( 'none' ).html( 'none' ) );
         return;
@@ -278,6 +285,11 @@ function buildItemConditions() {
 
     // clear options
     jQuery('#wpl-text-condition_id').children().remove();
+
+    // #77642: explicit empty option first - if the previous selection
+    // is not offered by the new category, the select stays empty instead of silently
+    // falling back to the first real condition
+    jQuery('#wpl-text-condition_id').append( jQuery('<option/>').val( '' ).html( '-- select --' ) );
 
     // add options
     for (var condition_id in conditions ) {

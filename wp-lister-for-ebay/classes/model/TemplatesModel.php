@@ -24,9 +24,7 @@ class TemplatesModel extends WPL_Model {
 			$this->folderpath = $templates_dir .'/'. $foldername;
 			$this->stylesheet = $this->folderpath . '/style.css';
 
-			// save / return item (?)
 			$this->item = $this->getItem( $foldername );
-			return $this->item;
 		}
 	}
 
@@ -210,8 +208,8 @@ class TemplatesModel extends WPL_Model {
 			return false;
 		}
 
-		if ( ! is_writable( $this->folderpath . '/template.html' ) ) {
-			$this->showMessage("Template file is missing or is not writable: ".$this->folderpath . '/template.html',1,1);
+		if ( ! is_readable( $this->folderpath . '/template.html' ) ) {
+			$this->showMessage("Template file is missing or is not readable: ".$this->folderpath . '/template.html',1,1);
 			return false;
 		}
 

@@ -91,17 +91,27 @@
 							<p>
 								<?php foreach ($wpl_active_ebay_sites as $site) : ?>
 									<?php
-								        // $button = '<a href="#" data-site_id="'.$site->id.'" data-account_id="" class="btn_update_ebay_data_for_site button button-small" style="float:right;">'.__( 'Refresh', 'wp-lister-for-ebay' ).'</a>';
-								        // echo $button;
-						        		$last_update = $site->last_refresh ? ( human_time_diff( strtotime( $site->last_refresh ) ) . ' ago' ) : '<span style="color:darkred; font-weight:bold;">never</span>'; 
+								        // There used to be a per-site "Refresh" button here. It cannot be
+								        // restored as it was: this box iterates SITES, so it had no account to
+								        // offer (data-account_id=""), and the handler behind
+								        // .btn_update_ebay_data_for_site needs one - an empty string is still
+								        // isset(), so it does not fall back to the default account either.
+								        // The working controls are per ACCOUNT: the Categories tab linked below
+								        // and the "Refresh Details" link in the accounts table above. See #77669.
+						        		$last_update = $site->last_refresh ? ( human_time_diff( strtotime( $site->last_refresh ) ) . ' ago' ) : '<span style="color:darkred; font-weight:bold;">never</span>';
 								    ?>
 
 									&bull; eBay <?php echo wple_esc_data( $site->title ) ?> <br>
 									&nbsp;&nbsp; <small>Last Refresh: <?php echo wp_kses( $last_update, array( "span" => array( "style" => true ) ) ) ?> </small> <br>
 								<?php endforeach; ?>
-								<?php
-									// echo "<pre>";print_r($wpl_ebay_sites);echo"</pre>";#die();
-								?>
+								<br>
+								<small>
+									<?php printf(
+										/* translators: %s: link to the Categories settings tab */
+										__( 'To download or rebuild eBay category data for a site, use %s.', 'wp-lister-for-ebay' ),
+										'<a href="' . esc_url( $wpl_settings_url . '&tab=categories' ) . '">' . __( 'Settings &raquo; Categories', 'wp-lister-for-ebay' ) . '</a>'
+									); ?>
+								</small>
 							</p>
 						</div>
 					</div>
@@ -216,7 +226,7 @@
 					return confirm("<?php echo __( 'Are you sure you want to remove this account from WP-Lister?', 'wp-lister-for-ebay' ) ?>");
 				})
 				// ask again before deleting items
-				jQuery('.row-actions .delete_account a').on('click', function() {
+				jQuery('.row-actions .delete_account a, .row-actions .wple_delete_account a').on('click', function() {
 					return confirm("<?php echo __( 'Are you sure you want to remove this account from WP-Lister?', 'wp-lister-for-ebay' ) ?>");
 				})
 

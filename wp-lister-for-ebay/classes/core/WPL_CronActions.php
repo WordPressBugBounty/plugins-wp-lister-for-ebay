@@ -9,6 +9,7 @@
 class WPL_CronActions extends WPL_Core {
 
 	var $lockfile;
+	var $lock_ts = null; // TS this run last wrote to the lockfile (null = we hold no lock)
 
 	public function __construct() {
 		parent::__construct();
@@ -77,8 +78,7 @@ class WPL_CronActions extends WPL_Core {
         // check if this is a staging site
         if ( $this->isStagingSite() ) {
 	        WPLE()->logger->info("WP-CRON: staging site detected! terminating execution...");
-			self::updateOption( 'cron_auctions', '' );
-			self::updateOption( 'create_orders', '' );
+			// leave the settings alone: this copy could be pushed to the live site
         	return;
         }
 
@@ -102,15 +102,25 @@ class WPL_CronActions extends WPL_Core {
 					continue;
 				}
 
+				// dead refresh token (invalid_grant): don't hammer the token relay, the seller has to reconnect
+				if ( WPLE_TokenHealth::skipScheduledJob( $account->id, isset( $account->refresh_token ) ? $account->refresh_token : null, 'WP-CRON' ) ) {
+					continue;
+				}
+
 				$this->initEC( $account->id );
 				$this->EC->updateEbayOrders();
+				$this->touchLock();
 
                 $this->EC->updateActiveOrders();
+				$this->touchLock();
 
 				$this->EC->updateListings(); // TODO: specify account
+				$this->touchLock();
 				$this->EC->updateEbayMessages();
+				$this->touchLock();
 
 				do_action( 'wple_update_auctions_for_account', $account );
+				$this->touchLock();
 
 				$this->EC->closeEbay();
 				$processed_accounts[] = $account->user_name;
@@ -131,6 +141,7 @@ class WPL_CronActions extends WPL_Core {
 
 		// Check for changed listings to revise in the background
         ListingsModel::queueChangedListings();
+		$this->touchLock();
 
 		// check daily schedule - trigger now if not executed within 36 hours
         $last_run = get_option('wple_daily_cron_last_run');
@@ -214,12 +225,53 @@ class WPL_CronActions extends WPL_Core {
 	public function action_clean_listing_archive() {
 		global $wpdb;
 		if ( $days_to_keep = get_option( 'wplister_archive_days_limit', 90 ) ) {
-		    // Don't clear out GTC listings at least until we know what's happening in #32429
-		    // log IDs before deleting them
-            $items = $wpdb->get_results("SELECT id, ebay_id, end_date FROM {$wpdb->prefix}ebay_auctions WHERE status = 'archived' AND listing_duration <> 'GTC' AND end_date < DATE_SUB(NOW(), INTERVAL ". intval($days_to_keep) ." DAY )");
+			// History: #32429 (2019-06-10, 9e2b00fb7) excluded GTC listings from this purge,
+			// because their end_date is not a real end date: it is the end of the 30-day cycle
+			// at the last GetItem, so it is usually far in the past while the listing is still
+			// live on eBay. #63690 (2023-11-14, 7284b02d9) put GTC back into the DELETE, and
+			// from then on a live GTC listing archived by eBay error 17 lost its row (and the
+			// product <-> eBay link, stock sync, order matching) at the next daily run #77995.
+			// GTC rows are excluded again, in the SELECT and the DELETE alike, so the logged
+			// list and the deleted rows stay the same set. A NULL listing_duration is kept too.
+			// Archived GTC rows can still be deleted by hand from the Archived view.
+			$items = $wpdb->get_results( "SELECT id, ebay_id, end_date, listing_duration FROM {$wpdb->prefix}ebay_auctions WHERE status = 'archived' AND listing_duration <> 'GTC' AND end_date < DATE_SUB(NOW(), INTERVAL " . intval( $days_to_keep ) . " DAY )" );
 
-			$rows = $wpdb->query('DELETE FROM '.$wpdb->prefix.'ebay_auctions WHERE status = "archived" AND end_date < DATE_SUB(NOW(), INTERVAL '.intval($days_to_keep).' DAY )');
-			WPLE()->logger->info('Cleaned table ebay_auctions - affected rows: ' . $rows);
+			if ( empty( $items ) ) {
+				WPLE()->logger->info( 'Cleaned table ebay_auctions - affected rows: 0' );
+				WPLE()->logger->info( print_r( $items, 1 ) );
+				return;
+			}
+
+			$ids_to_delete = array();
+			foreach ( $items as $item ) {
+				$ids_to_delete[] = absint( $item->id );
+			}
+
+			// Re-state the SELECT's own WHERE on the DELETE, not just the ids: a row can
+			// legitimately leave 'archived' (or get a fresh end_date) between the SELECT above
+			// and this DELETE - e.g. the "Update status from eBay" restore path writes exactly
+			// that via mapItemDetailToDB() while this cron is running. Deleting by id alone
+			// would then remove a row the original WHERE would have spared; keeping the
+			// conditions means the reach stays a subset of what the id list proposed.
+			$rows = 0;
+			foreach ( array_chunk( $ids_to_delete, 500 ) as $id_chunk ) {
+				$res = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}ebay_auctions WHERE id IN (" . implode( ',', array_fill( 0, count( $id_chunk ), '%d' ) ) . ") AND status = 'archived' AND listing_duration <> 'GTC' AND end_date < DATE_SUB(NOW(), INTERVAL %d DAY )", array_merge( $id_chunk, array( intval( $days_to_keep ) ) ) ) );
+				if ( false === $res ) {
+					// query() returns false, not 0, on failure - (int) false is 0 and would have
+					// read as a silent clean run. Count this chunk as 0 rows but say so.
+					WPLE()->logger->error( 'Failed to clean table ebay_auctions for a chunk of ' . count( $id_chunk ) . ' ids: ' . $wpdb->last_error );
+				} else {
+					$rows += (int) $res;
+				}
+			}
+
+			if ( $rows !== count( $items ) ) {
+				// Not a failure by itself - the WHERE re-check above (or a chunk error logged
+				// just above) is exactly why fewer rows were deleted than were selected.
+				WPLE()->logger->info( 'Cleaned table ebay_auctions - selected ' . count( $items ) . ' rows but deleted ' . $rows . ' (difference is rows that left the archived set, or a chunk error, between select and delete)' );
+			}
+
+			WPLE()->logger->info( 'Cleaned table ebay_auctions - affected rows: ' . $rows );
 			WPLE()->logger->info( print_r( $items, 1 ) );
 		}
 	} // action_clean_listing_archive()
@@ -242,6 +294,7 @@ class WPL_CronActions extends WPL_Core {
 		if ( ! file_exists( $lockfile ) ) {
 			$ts = time();
 			file_put_contents( $lockfile, $ts );
+			$this->lock_ts = $ts;
 	        WPLE()->logger->info("lockfile created at TS $ts: ".$lockfile);
 	        return true;
 		}
@@ -256,6 +309,7 @@ class WPL_CronActions extends WPL_Core {
 	        // update lockfile
 			$ts = time();
 			file_put_contents( $lockfile, $ts );
+			$this->lock_ts = $ts;
 
 	        WPLE()->logger->info("lockfile updated for TS $ts: ".$lockfile);
 	        return true;
@@ -268,11 +322,45 @@ class WPL_CronActions extends WPL_Core {
 		return true;
 	} // checkLock()
 
+	/**
+	 * Keep our lock fresh while a long sync is still running.
+	 *
+	 * checkLock() treats a lock older than 10 minutes as stale. Without this,
+	 * a sync that takes longer than 10 minutes (large accounts, slow eBay API)
+	 * lets the next cron run start a second sync in parallel. Only touches the
+	 * lock if it is still ours, i.e. no other run has taken it over meanwhile.
+	 */
+	public function touchLock() {
+		if ( null === $this->lock_ts || empty( $this->lockfile ) ) return;
+		if ( ! $this->ownsLock() ) return;
+
+		$ts = time();
+		if ( $ts === $this->lock_ts ) return;
+		file_put_contents( $this->lockfile, $ts );
+		$this->lock_ts = $ts;
+	}
+
+	// true if the lockfile still holds the TS this run wrote
+	private function ownsLock() {
+		if ( null === $this->lock_ts || empty( $this->lockfile ) ) return false;
+		clearstatcache( true, $this->lockfile );
+		if ( ! file_exists( $this->lockfile ) ) return false;
+		return (int) file_get_contents( $this->lockfile ) === (int) $this->lock_ts;
+	}
+
 	public function removeLock() {
-		if ( file_exists( $this->lockfile ) ) {
-			unlink( $this->lockfile );
-	        WPLE()->logger->info("lockfile was removed: ".$this->lockfile);
+		if ( empty( $this->lockfile ) || ! file_exists( $this->lockfile ) ) return;
+
+		// don't remove a lock that another (newer) run has taken over in the meantime
+		if ( ! $this->ownsLock() ) {
+	        WPLE()->logger->info("lockfile not removed - it was taken over by another run: ".$this->lockfile);
+			$this->lock_ts = null;
+			return;
 		}
+
+		unlink( $this->lockfile );
+		$this->lock_ts = null;
+        WPLE()->logger->info("lockfile was removed: ".$this->lockfile);
 	}
 
 	public function cron_add_custom_schedules( $schedules ) {
@@ -357,7 +445,10 @@ class WPL_CronActions extends WPL_Core {
         WPLE()->logger->info( 'Processing account #'. $account );
 
         $ic = new WPL_BackgroundInventoryCheck();
-        $ic->getSellerListings( $account );
+        $acc = WPLE_eBayAccount::getAccount( $account );
+        if ( ! WPLE_TokenHealth::skipScheduledJob( $account, ( $acc && isset( $acc->refresh_token ) ) ? $acc->refresh_token : null, 'Background inventory check' ) ) {
+            $ic->getSellerListings( $account );
+        }
 
         if ( empty( $accounts ) ) {
             // no more accounts left to process - send the report email if inconsistencies are found

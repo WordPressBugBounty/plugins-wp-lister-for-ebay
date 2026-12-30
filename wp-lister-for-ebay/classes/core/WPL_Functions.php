@@ -511,6 +511,8 @@ function wple_do_background_revise_items( $id, $account_id = null, $reviseInvent
                     $revision_retries++;
                     $order->update_meta_data( '_wple_stock_revision_retries', $revision_retries );
                     $order->save_meta_data();
+                } elseif ( WPLE_ConnectionRetry::handOver( $id ) ) {
+                    $order->add_order_note( sprintf( __( 'eBay could not be reached to update the inventory for <em>%s</em>. WP-Lister keeps trying in the background, less often.', 'wp-lister-for-ebay' ), wple_esc_data( $listing['auction_title'] ) ) );
                 } else {
                     $order->add_order_note( sprintf( __( 'There was a problem revising the inventory on eBay for <em>%s</em> and the revision retry limit has been reached. Please check the database log and contact support.', 'wp-lister-for-ebay' ), wple_esc_data( $listing['auction_title'] ) ) );
                 }
@@ -530,6 +532,11 @@ function wple_async_revise_listing( $listing_id ) {
 
     if ( ! get_option( 'wplister_background_revisions', 0 ) ) {
         WPLE()->logger->info('Background revisions disabled. Skipping.');
+        return;
+    }
+
+    // #74553: product set to "No automatic updates"
+    if ( wple_listing_excluded_from_auto_updates( $listing_id ) ) {
         return;
     }
 
@@ -779,4 +786,212 @@ function wple_json_validate($json, $depth = 512, $flags = 0) {
 function wple_is_json($str) {
 	$json = json_decode($str);
 	return $json && $str != $json;
+}
+
+/**
+ * Describe a column's character set for use in an error message.
+ *
+ * When a value contains a character the target column cannot represent,
+ * wpdb::strip_invalid_text() aborts the write and wpdb reports only
+ * "The supplied value may be too long or contains invalid data." - which names
+ * neither the length nor the character set, so the actual cause has to be
+ * guessed. This returns the column's collation so the log line can carry it.
+ *
+ * Measured for #77699 (a latin2_general_ci cat_name after a server migration):
+ * latin1 is the only character set that cannot produce that message at all -
+ * wpdb exempts latin1 columns and pure-ASCII values from the check
+ * (wp-includes/class-wpdb.php, strip_invalid_text()). So a latin1 or utf8mb4
+ * column is reported but not blamed.
+ *
+ * @since 3.8.16
+ *
+ * @param string $table  Table name, including the prefix.
+ * @param string $column Column name.
+ * @return string One sentence, or '' if the column cannot be read.
+ */
+function wple_column_charset_hint( $table, $column ) {
+	global $wpdb;
+	static $cache = array();
+
+	$key = $table . '.' . $column;
+	if ( isset( $cache[ $key ] ) ) return $cache[ $key ];
+
+	// Note: this query clears $wpdb->last_error - callers must capture the
+	// error they want to log BEFORE calling this function.
+	$table_safe = str_replace( '`', '', $table );
+	$row = $wpdb->get_row( $wpdb->prepare( "SHOW FULL COLUMNS FROM `{$table_safe}` LIKE %s", $column ) );
+
+	if ( ! $row || empty( $row->Collation ) ) return $cache[ $key ] = '';
+
+	list( $charset ) = explode( '_', $row->Collation );
+	$charset = strtolower( $charset );
+	$where   = sprintf( '%s.%s is %s %s', $table, $column, $row->Type, $row->Collation );
+
+	if ( 'utf8mb4' === $charset || 'latin1' === $charset ) {
+		// Cannot be the cause of a strip_invalid_text() failure for a 1-3 byte
+		// character; utf8mb4 cannot be the cause at all.
+		$cache[ $key ] = $where . ' - the character set is not the cause here.';
+	} else {
+		$alter = sprintf(
+			'ALTER TABLE `%s` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;',
+			$table_safe
+		);
+
+		// Only point at the built-in tool when it will actually accept this
+		// character set - it refuses anything outside its allow list.
+		$tool = class_exists( 'WPLE_UpgradeHelper' )
+			&& in_array( $charset, WPLE_UpgradeHelper::CONVERTIBLE_CHARSETS, true )
+				? 'WP-Lister > Tools > Convert Tables to UTF8MB4, or '
+				: '';
+
+		$cache[ $key ] = $where . sprintf(
+			' - %s cannot store every character. Repair: %s%s',
+			$charset,
+			$tool,
+			$alter
+		);
+	}
+
+	return $cache[ $key ];
+}
+
+/**
+ * #74553: per-product switch "No automatic updates" (Edit Product > eBay Options > Advanced).
+ *
+ * "Automatic" is everything WP-Lister sends to eBay on its own: the background revision of
+ * changed listings, the immediate stock/price update of locked listings, and the inventory
+ * update after a WooCommerce or eBay order. The listing is still marked as changed, so a
+ * revise started by hand (Listings page, product page, REST API) sends everything as usual.
+ * Split variations follow their parent product.
+ *
+ * @param int|array|object $listing listing ID or listing row
+ * @param bool             $log     write a log line when the listing is skipped
+ * @return bool
+ */
+function wple_listing_excluded_from_auto_updates( $listing, $log = true ) {
+    if ( is_numeric( $listing ) ) {
+        $listing = ListingsModel::getItem( $listing );
+    }
+    if ( is_object( $listing ) ) {
+        $listing = get_object_vars( $listing );
+    }
+    if ( ! is_array( $listing ) || empty( $listing['id'] ) ) {
+        return false;
+    }
+
+    // a staging copy must not change the live listings on its own (refunds, locked listings, imports)
+    if ( WPLE()->isConfirmedStagingSite() ) {
+        if ( $log ) WPLE()->logger->info( 'Listing #'. $listing['id'] .' skipped: staging site pattern matches' );
+        return true;
+    }
+
+    $excluded = false;
+    foreach ( array( $listing['post_id'] ?? 0, $listing['parent_id'] ?? 0 ) as $post_id ) {
+        if ( $post_id && 'yes' === get_post_meta( $post_id, '_ebay_exclude_auto_updates', true ) ) {
+            $excluded = true;
+            break;
+        }
+    }
+
+    $excluded = (bool) apply_filters( 'wple_exclude_listing_from_auto_updates', $excluded, $listing );
+
+    if ( $excluded && $log ) {
+        WPLE()->logger->info( 'Listing #'. $listing['id'] .' skipped: automatic updates to eBay are off for this product (#74553)' );
+    }
+
+    return $excluded;
+}
+
+/**
+ * #77618: state of an eBay order's "dispatch by" date (eBay's HandleByTime, stored in UTC
+ * as order meta _ebay_handle_by_time) for the WooCommerce orders list.
+ *
+ * @param string   $handle_by_utc 'Y-m-d H:i:s' in UTC
+ * @param bool     $shipped       order is marked as shipped
+ * @param int|null $now           unix timestamp, default time()
+ * @return array|false [ 'ts' => unix timestamp, 'state' => shipped|overdue|due_soon|open ]
+ */
+function wple_dispatch_by_state( $handle_by_utc, $shipped, $now = null ) {
+    if ( empty( $handle_by_utc ) || ! is_string( $handle_by_utc ) ) {
+        return false;
+    }
+    $ts = strtotime( $handle_by_utc . ' UTC' );
+    if ( ! $ts ) {
+        return false;
+    }
+    $now = $now ?? time();
+
+    if ( $shipped ) {
+        $state = 'shipped';
+    } elseif ( $ts < $now ) {
+        $state = 'overdue';
+    } elseif ( $ts - $now <= 86400 ) {
+        $state = 'due_soon';
+    } else {
+        $state = 'open';
+    }
+
+    return array( 'ts' => $ts, 'state' => $state );
+}
+
+/**
+ * #78481: WooCommerce order statuses that never get a "dispatch by" date in the orders list.
+ * The same statuses the "Overdue eBay Orders" notice skips (EbayOrdersModel::getOverdueUnshippedOrders()).
+ *
+ * @return string[] statuses without the 'wc-' prefix
+ */
+function wple_dispatch_by_skipped_statuses() {
+    return array( 'refunded', 'cancelled', 'failed' );
+}
+
+/**
+ * #78481: eBay's ShippedTime for a WooCommerce order, from its row in the ebay_orders table
+ * ('Y-m-d H:i:s' UTC, set on every order update from eBay, also when the order was marked as
+ * shipped on eBay by another tool). Empty string if eBay has no shipped time for it.
+ *
+ * @param int $wc_order_id
+ * @return string
+ */
+function wple_ebay_order_shipped_time( $wc_order_id ) {
+    global $wpdb;
+    $wc_order_id = (int) $wc_order_id;
+    if ( ! $wc_order_id || ! is_object( $wpdb ) ) {
+        return '';
+    }
+    $shipped = $wpdb->get_var( $wpdb->prepare(
+        "SELECT ShippedTime FROM `{$wpdb->prefix}ebay_orders` WHERE post_id = %d AND ShippedTime <> '' ORDER BY id DESC LIMIT 1",
+        $wc_order_id
+    ) );
+    return $shipped ? (string) $shipped : '';
+}
+
+/**
+ * #78481: "dispatch by" state of a WooCommerce order for the orders list.
+ * Refunded, cancelled and failed orders are skipped. An order counts as shipped when WP-Lister
+ * marked it as shipped (_ebay_marked_as_shipped), it has a shipping date (_date_shipped), or
+ * eBay has a ShippedTime for it (marked as shipped on eBay by another tool). The ebay_orders
+ * lookup only runs when the order meta does not already say it was shipped.
+ *
+ * @param WC_Order $order
+ * @param int|null $now unix timestamp, default time()
+ * @return array|false see wple_dispatch_by_state(); false for skipped orders and orders without a date
+ */
+function wple_order_dispatch_by_state( $order, $now = null ) {
+    if ( ! $order || ! is_object( $order ) ) {
+        return false;
+    }
+    if ( in_array( $order->get_status(), wple_dispatch_by_skipped_statuses(), true ) ) {
+        return false;
+    }
+    $handle_by = $order->get_meta( '_ebay_handle_by_time', true );
+    if ( empty( $handle_by ) ) {
+        return false;
+    }
+
+    $shipped = $order->get_meta( '_ebay_marked_as_shipped', true ) || $order->get_meta( '_date_shipped', true );
+    if ( ! $shipped ) {
+        $shipped = '' !== wple_ebay_order_shipped_time( $order->get_id() );
+    }
+
+    return wple_dispatch_by_state( $handle_by, $shipped, $now );
 }

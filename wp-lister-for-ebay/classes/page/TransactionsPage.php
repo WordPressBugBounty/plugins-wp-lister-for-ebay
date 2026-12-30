@@ -8,6 +8,8 @@ class TransactionsPage extends WPL_Page {
 
 	const slug = 'transactions';
 
+	public $transactionsTable;
+
 	public function onWpInit() {
 		// parent::onWpInit();
 

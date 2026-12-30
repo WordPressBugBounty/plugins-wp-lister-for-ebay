@@ -165,7 +165,6 @@ jQuery( document ).ready( function () {
 
         
         if ( 'doaction'  == this.id ) var selected_action = jQuery("select[name='action']").first().val();
-        if ( 'doaction2' == this.id ) var selected_action = jQuery("select[name='action2']").first().val();
 
         var select_mode = false;
 

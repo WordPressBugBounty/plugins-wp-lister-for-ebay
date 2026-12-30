@@ -6,7 +6,7 @@ class EbayDocument {
 	protected int $id = 0;
 	protected int $account_id;
 	protected int $attachment_id;
-	protected \stdClass $attachment;
+	protected ?\WP_Post $attachment = null;
 	protected string $document_id;
 	protected string $document_type;
 	protected \DateTime $date_added;
@@ -58,6 +58,11 @@ class EbayDocument {
 
 	public function getAttachment() {
 		return $this->attachment;
+	}
+
+	public function getFilename() {
+		$file = get_attached_file( $this->attachment_id );
+		return $file ? basename( $file ) : '';
 	}
 
 	protected function setAttachment( $attachment ) {

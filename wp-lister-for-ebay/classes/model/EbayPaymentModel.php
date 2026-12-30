@@ -30,38 +30,85 @@ class EbayPaymentModel extends WPL_Model {
 		$this->tablename = $wpdb->prefix . self::table;
 	}
 	
-	function downloadPaymentDetails( $session, $site_id )
-	{
-		$this->initServiceProxy($session);
-		$this->site_id = $site_id;
-		
-		$this->_cs->setHandler('PaymentOptionDetailsType', array(& $this, 'storePaymentDetail'));
-		
-		// truncate the db
-		global $wpdb;
-		$wpdb->query( $wpdb->prepare("DELETE FROM {$this->tablename} WHERE site_id = %s ", $site_id ) );
-		
-		// download the shipping data 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'PaymentOptionDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
-				
+	/*
+	 * Site details ("Refresh details") - Sell Metadata API first, GeteBayDetails as fallback
+	 * until eBay switches it off on 2027-06-30, and never a write without data. See
+	 * EbayShippingModel / EbaySiteDetailsModel.
+	 */
+
+	protected function siteDetails( $session, $site_id ) {
+		return new EbaySiteDetailsModel( $session->wple_account_id, $site_id );
 	}
 
-	function storePaymentDetail( $type, $Detail )
+	protected function detailsFailed( $site_id, $detail, $rest, $trading_error = '' ) {
+		$why = array_filter( array( $rest->last_error ? 'Metadata API: ' . $rest->last_error : '', $trading_error ) );
+		EbaySiteDetailsModel::recordFailure( $site_id, $detail, implode( '; ', $why ) );
+		return false;
+	}
+
+	public $_payment_rows = array();
+
+	function downloadPaymentDetails( $session, $site_id )
 	{
 		global $wpdb;
+		$this->site_id = $site_id;
 
+		$stored = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$this->tablename} WHERE site_id = %s", $site_id ), ARRAY_A ) as $row ) {
+			$stored[ $row['payment_name'] ] = $row;
+		}
+
+		$rest    = $this->siteDetails( $session, $site_id );
+		$methods = $rest->getPaymentMethods();
+
+		if ( ! empty( $methods ) ) {
+			// REST knows the payment methods per category, not the site-wide list with
+			// descriptions. ADD what is new, keep every stored option (profiles refer to them).
+			$added = 0;
+			foreach ( $methods as $name ) {
+				if ( isset( $stored[ $name ] ) ) continue;
+				$wpdb->insert( $this->tablename, array(
+					'payment_name'        => $name,
+					'payment_description' => $name,
+					'version'             => 0,
+					'site_id'             => $site_id,
+				) );
+				$added++;
+			}
+			WPLE()->logger->info( 'payment methods for site ' . $site_id . ': ' . count( $methods ) . ' from Metadata API, ' . $added . ' added, ' . count( $stored ) . ' kept' );
+			EbaySiteDetailsModel::clearFailure( $site_id, 'PaymentOptionDetails' );
+			return true;
+		}
+
+		$this->_payment_rows = array();
+		$res  = $this->fetchEbayDetailsFromTrading( $session, 'PaymentOptionDetails', 'PaymentOptionDetailsType', array( $this, 'storePaymentDetail' ) );
+		$rows = $res ? $this->_payment_rows : array();
+
+		if ( empty( $rows ) ) {
+			return $this->detailsFailed( $site_id, 'PaymentOptionDetails', $rest, $this->trading_details_error );
+		}
+
+		// only now - with the new list in hand - replace the stored options
+		$wpdb->query( $wpdb->prepare("DELETE FROM {$this->tablename} WHERE site_id = %s ", $site_id ) );
+		foreach ( $rows as $data ) {
+			$data['site_id'] = $site_id;
+			$wpdb->insert( $this->tablename, $data );
+		}
+
+		EbaySiteDetailsModel::clearFailure( $site_id, 'PaymentOptionDetails' );
+		return true;
+	}
+
+	// GeteBayDetails handler - collects the rows, downloadPaymentDetails() writes them
+	function storePaymentDetail( $type, $Detail )
+	{
 		//#type $Detail PaymentOptionDetailsType
+		$data = array();
 		$data['payment_name']        = $Detail->PaymentOption;
 		$data['payment_description'] = $Detail->Description;
 		$data['version']             = $Detail->DetailVersion;
-		$data['site_id']             = $this->site_id;
 
-		$wpdb->insert($this->tablename, $data);
-		WPLE()->logger->info('inserted payment option '.$Detail->PaymentOption);
-					
+		$this->_payment_rows[] = $data;
 		return true;
 	}
 	
@@ -69,75 +116,78 @@ class EbayPaymentModel extends WPL_Model {
 	function downloadMinimumStartPrices( $session, $site_id )
 	{
 		WPLE()->logger->info( "downloadMinimumStartPrices()" );
-		$this->initServiceProxy($session);
-		
-		// download ebay details 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'ListingStartPriceDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
 
-		// handle response and check if successful
-		if ( $this->handleResponse($res) ) {
+		$rest         = $this->siteDetails( $session, $site_id );
+		$price_details = $rest->getMinimumStartPrices();
 
-			// save array of minimum start prices
+		if ( empty( $price_details ) && ( $res = $this->fetchEbayDetailsFromTrading( $session, 'ListingStartPriceDetails' ) ) ) {
 			$price_details = array();
-			foreach ($res->ListingStartPriceDetails as $Detail) {
+			foreach ( (array) $res->ListingStartPriceDetails as $Detail ) {
+				if ( ! is_object( $Detail ) ) continue;
 				$price_details[ $Detail->ListingType ] = $Detail->StartPrice->value;
 			}
-			
-			// update site property
-			$Site = new WPLE_eBaySite( $site_id );
-			$Site->MinListingStartPrices = serialize( $price_details );
-			$Site->update();
+		}
 
-			// update legacy option
-			update_option('wplister_MinListingStartPrices', $price_details);
+		if ( empty( $price_details ) ) {
+			return $this->detailsFailed( $site_id, 'ListingStartPriceDetails', $rest, $this->trading_details_error );
+		}
 
-		} // call successful
-				
+		// update site property
+		$Site = new WPLE_eBaySite( $site_id );
+		$Site->MinListingStartPrices = serialize( $price_details );
+		$Site->update();
+
+		// update legacy option
+		update_option('wplister_MinListingStartPrices', $price_details);
+
+		EbaySiteDetailsModel::clearFailure( $site_id, 'ListingStartPriceDetails' );
+		return true;
 	} // downloadMinimumStartPrices()
 	
 	function downloadReturnPolicyDetails( $session, $site_id )
 	{
 		WPLE()->logger->info( "downloadReturnPolicyDetails()" );
-		$this->initServiceProxy($session);
-		
-		// download ebay details 
-		$req = new GeteBayDetailsRequestType();
-        $req->setDetailName( 'ReturnPolicyDetails' );
-		
-		$res = $this->_cs->GeteBayDetails($req);
 
-		// handle response and check if successful
-		if ( $this->handleResponse($res) ) {
+		$Site           = new WPLE_eBaySite( $site_id );
+		$stored_within  = (array) maybe_unserialize( $Site->ReturnsWithinOptions );
+		$stored_paid_by = (array) maybe_unserialize( $Site->ShippingCostPaidByOptions );
 
-			// save array of ReturnsWithin options
+		$rest    = $this->siteDetails( $session, $site_id );
+		$options = $rest->getReturnPolicyOptions( $stored_within, $stored_paid_by );
+
+		if ( $options ) {
+			// REST gives periods per category and no descriptions: MERGE into the stored lists
+			// (stored labels win, nothing a profile may still use disappears).
+			$ReturnsWithinOptions      = array_merge( $options['ReturnsWithin'], array_diff_key( array_filter( $stored_within ), $options['ReturnsWithin'] ) );
+			$ShippingCostPaidByOptions = array_merge( $options['ShippingCostPaidBy'], array_diff_key( array_filter( $stored_paid_by ), $options['ShippingCostPaidBy'] ) );
+		} elseif ( ( $res = $this->fetchEbayDetailsFromTrading( $session, 'ReturnPolicyDetails' ) ) && is_object( $res->ReturnPolicyDetails ) ) { // EbatNs: protected + __get, isset() is always false
 			$ReturnsWithinOptions = array();
-			foreach ($res->ReturnPolicyDetails->ReturnsWithin as $Detail) {
+			foreach ( (array) $res->ReturnPolicyDetails->ReturnsWithin as $Detail ) {
+				if ( ! is_object( $Detail ) ) continue;
 				$ReturnsWithinOptions[ $Detail->ReturnsWithinOption ] = $Detail->Description;
 			}
-			
-			// update legacy option
-			update_option('wplister_ReturnsWithinOptions', $ReturnsWithinOptions);
-
-			// save array of ShippingCostPaidBy options
 			$ShippingCostPaidByOptions = array();
-			foreach ($res->ReturnPolicyDetails->ShippingCostPaidBy as $Detail) {
+			foreach ( (array) $res->ReturnPolicyDetails->ShippingCostPaidBy as $Detail ) {
+				if ( ! is_object( $Detail ) ) continue;
 				$ShippingCostPaidByOptions[ $Detail->ShippingCostPaidByOption ] = $Detail->Description;
 			}
-			
-			// update legacy option
-			update_option('wplister_ShippingCostPaidByOptions', $ShippingCostPaidByOptions);
+		}
 
-			// update site properties
-			$Site = new WPLE_eBaySite( $site_id );
-			$Site->ReturnsWithinOptions      = serialize( $ReturnsWithinOptions );
-			$Site->ShippingCostPaidByOptions = serialize( $ShippingCostPaidByOptions );
-			$Site->update();
+		if ( empty( $ReturnsWithinOptions ) ) {
+			return $this->detailsFailed( $site_id, 'ReturnPolicyDetails', $rest, $this->trading_details_error );
+		}
 
-		} // call successful
-				
+		// update legacy options
+		update_option('wplister_ReturnsWithinOptions', $ReturnsWithinOptions);
+		if ( ! empty( $ShippingCostPaidByOptions ) ) update_option('wplister_ShippingCostPaidByOptions', $ShippingCostPaidByOptions);
+
+		// update site properties
+		$Site->ReturnsWithinOptions = serialize( $ReturnsWithinOptions );
+		if ( ! empty( $ShippingCostPaidByOptions ) ) $Site->ShippingCostPaidByOptions = serialize( $ShippingCostPaidByOptions );
+		$Site->update();
+
+		EbaySiteDetailsModel::clearFailure( $site_id, 'ReturnPolicyDetails' );
+		return true;
 	} // downloadReturnPolicyDetails()
 	
 	

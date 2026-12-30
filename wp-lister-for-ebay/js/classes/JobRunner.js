@@ -33,6 +33,15 @@ WpLister.JobRunner = function () {
             self.cancel_operation = true;
         });
 
+        // leaving the page cuts a running job off half way (e.g. "Refresh eBay details" at ~80%,
+        // so ask the browser to warn first. A job is running while the jobs
+        // window is open and its Close button is still hidden (it is shown on finish, error and cancel).
+        jQuery(window).off('beforeunload.wple_jobs').on('beforeunload.wple_jobs', function() {
+            if ( jQuery('#wple_jobs_window').is(':visible') && ! jQuery('#wple_jobs_window .btn_close').is(':visible') ) {
+                return wpl_JobRunner_i18n.footer_dont_close || 'A job is still running.';
+            }
+        });
+
     }
 
     var runJob = function ( jobname, title, extra_params ) {
@@ -68,7 +77,7 @@ WpLister.JobRunner = function () {
             self.currentTask = 0;
             self.runningTasks = 0;
 
-            if ( jQuery.isArray(self.jobsQueue) && ( self.jobsQueue.length > 0 ) ) {
+            if ( Array.isArray(self.jobsQueue) && ( self.jobsQueue.length > 0 ) ) {
                 // run simultaneous requests for reviseItems, updateItems and verifyItems
                 var multithread_jobs = ['reviseItems', 'updateItems', 'verifyItems', 'reviseAllChangedItems', 'verifyAllPreparedItems', 'updateAllPublishedItems', 'runImport', 'endItems'];
 
@@ -563,7 +572,7 @@ WpLister.JobRunner = function () {
                 jQuery('#wple_jobs_message').html('&nbsp;');
                 // jQuery('#wple_jobs_window .btn_close').show();
 
-                if ( jQuery.isArray(self.jobsQueue) && ( self.jobsQueue.length > 0 ) ) {
+                if ( Array.isArray(self.jobsQueue) && ( self.jobsQueue.length > 0 ) ) {
                     // jQuery('#wple_jobs_footer_msg').html( 'All ' + self.jobsQueue.length + ' tasks have been completed.' );
                     // jQuery('#wple_jobs_footer_msg').html( 'All {0} tasks have been completed.'.format( self.jobsQueue.length ) );
                     jQuery('#wple_jobs_footer_msg').html( wpl_JobRunner_i18n.msg_all_completed.format( self.jobsQueue.length ) );

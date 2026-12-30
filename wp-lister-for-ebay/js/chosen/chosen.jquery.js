@@ -1015,7 +1015,7 @@
       if (this.search_field.val() === this.default_text) {
         return "";
       } else {
-        return $('<div/>').text($.trim(this.search_field.val())).html();
+        return $('<div/>').text(this.search_field.val().trim()).html();
       }
     };
 

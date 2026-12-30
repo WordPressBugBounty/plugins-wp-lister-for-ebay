@@ -28,12 +28,15 @@
 	th.column-img {
 		width: <?php echo $maxWidthHeight ?>px;
 	}
-	td.column-img {
+	/* WP 7.1+ renders the primary column (here: the image) as <th scope="row">, not <td> (#77414) */
+	td.column-img,
+	tbody th.column-img {
 		padding-top: 5px;
 		padding-bottom: 0px;
         text-align: center;
 	}
-	td.column-img img {
+	td.column-img img,
+	tbody th.column-img img {
 		max-width:  <?php echo $maxWidthHeight ?>px;
 		max-height: <?php echo $maxWidthHeight ?>px;
 		border: 1px solid #eee;
@@ -182,18 +185,24 @@
 		jQuery( document ).ready(
 			function () {
 		
+				// ask again before publishing items - a real eBay listing that can charge fees
+				jQuery('.row-actions .wple_publish2e a').on('click', function() {
+					return confirm("<?php echo esc_js( __( 'Publish this listing on eBay now? eBay may charge listing fees.', 'wp-lister-for-ebay' ) ) ?>");
+				})
+
 				// ask again before ending items
-				jQuery('.row-actions .end_item a').on('click', function() {
+				// (row action keys carry a wple_ prefix, so the old .end_item/.relist/.delete selectors matched nothing)
+				jQuery('.row-actions .end_item a, .row-actions .wple_end_item a').on('click', function() {
 					return confirm("<?php echo __( 'Are you sure you want to end this listing?', 'wp-lister-for-ebay' ) ?>");
 				})
 	
 				// ask again before relisting items
-				jQuery('.row-actions .relist a').on('click', function() {
+				jQuery('.row-actions .relist a, .row-actions .wple_relist a').on('click', function() {
 					return confirm("<?php echo __( 'Are you sure you want to relist this ended listing?', 'wp-lister-for-ebay' ) ?>");
 				})
 	
 				// ask again before deleting items
-				jQuery('.row-actions .delete a').on('click', function() {
+				jQuery('.row-actions .delete a, .row-actions .wple_delete a').on('click', function() {
 					return confirm("<?php echo __( 'Are you sure you want to remove this listing?', 'wp-lister-for-ebay' ) .' '.  __('You should not delete listings which have been recently published on eBay!', 'wp-lister-for-ebay' ) ?>");
 				})
 				jQuery('#wpl_dupe_details a.delete').on('click', function() {
@@ -204,13 +213,22 @@
 				jQuery(".tablenav .actions input[type='submit'].action").on('click', function() {
 
 					if ( 'doaction'  == this.id ) var selected_action = jQuery("select[name='action']").first().val();
-					if ( 'doaction2' == this.id ) var selected_action = jQuery("select[name='action2']").first().val();
 
 					// console.log( this.id );
 					// console.log('action',selected_action);
 
 					if ( selected_action == 'wple_delete_listing' ) {
 						var confirmed = confirm("<?php echo __( 'Are you sure you want to do this?', 'wp-lister-for-ebay' ) .' '.  __('You should not delete listings which have been recently published on eBay!', 'wp-lister-for-ebay' ) ?>");
+						if ( ! confirmed ) return false;
+					}
+
+					if ( selected_action == 'wple_publish2e' ) {
+						var confirmed = confirm("<?php echo esc_js( __( 'Publish the selected listings on eBay now? eBay may charge listing fees.', 'wp-lister-for-ebay' ) ) ?>");
+						if ( ! confirmed ) return false;
+					}
+
+					if ( selected_action == 'wple_end_item' ) {
+						var confirmed = confirm("<?php echo esc_js( __( 'Are you sure you want to end the selected listings on eBay?', 'wp-lister-for-ebay' ) ) ?>");
 						if ( ! confirmed ) return false;
 					}
 

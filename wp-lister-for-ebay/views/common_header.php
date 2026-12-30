@@ -61,6 +61,9 @@
 			// init JobRunner
 			WpLister.JobRunner.init();
 
+			// publishing creates real eBay listings that can charge fees - ask first
+			var wple_confirm_publish_all = "<?php echo esc_js( __( 'Publish these listings on eBay now? eBay may charge listing fees.', 'wp-lister-for-ebay' ) ) ?>";
+
 			// btn_update_ebay_data
 			// jQuery('#btn_update_ebay_data').click( function(event) {
 			// 	WpLister.JobRunner.runJob( 'updateEbayData', 'Loading data from eBay...' );
@@ -82,11 +85,13 @@
 
 			// btn_publish_all_verified_items
 			jQuery('.btn_publish_all_verified_items').click( function(event) {
+				if ( ! confirm( wple_confirm_publish_all ) ) return false;
 				WpLister.JobRunner.runJob( 'publishAllVerifiedItems', 'Listing items...' );
 			});
 
 			// btn_publish_all_prepared_items
 			jQuery('.btn_publish_all_prepared_items').click( function(event) {
+				if ( ! confirm( wple_confirm_publish_all ) ) return false;
 				WpLister.JobRunner.runJob( 'publishAllPreparedItems', 'Listing items...' );
 			});
 

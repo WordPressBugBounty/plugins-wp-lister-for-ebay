@@ -140,6 +140,14 @@ class ProfilesPage extends WPL_Page {
 			$item = $profilesModel->getItem( wple_clean($_REQUEST['profile']) );
 		}
 
+		// an old link or bookmark to a profile that was deleted: PHP 8 crashed in array_merge() below
+		if ( ! $item ) {
+			echo '<div class="wrap"><h1>' . esc_html__( 'Edit Profile', 'wp-lister-for-ebay' ) . '</h1><div class="notice notice-error"><p>'
+				. esc_html__( 'This profile does not exist. It may have been deleted.', 'wp-lister-for-ebay' )
+				. ' <a href="' . esc_url( 'admin.php?page=' . self::ParentMenuId . '-profiles' ) . '">' . esc_html__( 'Back to the profiles', 'wp-lister-for-ebay' ) . '</a></p></div></div>';
+			return;
+		}
+
 		// set account id
 		$account_id = $item['account_id'];
 		$site_id    = $item['site_id'] ?? false;
@@ -231,11 +239,25 @@ class ProfilesPage extends WPL_Page {
         $conditions_and_descriptions = [];
         $condition_descriptor_fields = [];
 
-		if ( in_array( $details['ebay_category_1_id'], EbayCategoriesModel::getTradingCardsCategories() ) ) {
-            $conditions_and_descriptions = EbayCategoriesModel::getTradingCardsConditionDescriptions();
+		// EbayCategoriesModel::categoryUsesConditionDescriptors() is the same gate used by
+		// ItemBuilderModel for the payload - see that method's docblock for why it is still
+		// the trading-card whitelist rather than the live accessor in this commit. What
+		// POPULATES the form once the gate says yes is now the generic, metadata-driven
+		// renderer (build-order step 2b) instead of the static card tables - see
+		// EbayCategoriesModel::getConditionDescriptorFieldsForCategory().
+		$uses_condition_descriptors = EbayCategoriesModel::categoryUsesConditionDescriptors( $details['ebay_category_1_id'], $site_id, $account_id );
+		if ( $uses_condition_descriptors ) {
+            $render_fields = EbayCategoriesModel::getConditionDescriptorFieldsForCategory( $details['ebay_category_1_id'], $site_id, $account_id );
 
-            $available_condition_descriptions = $conditions_and_descriptions[ $details['ebay_category_1_id'] ];
-			$condition_descriptor_fields = EbayCategoriesModel::getTradingCardsDescriptorFields();
+            $available_condition_descriptions = $render_fields['condition_4000']['values'] ?? [];
+			$condition_descriptor_fields       = $render_fields['condition_2750'];
+			$conditions_and_descriptions       = $available_condition_descriptions; // dead JS var, see views/profiles_edit_page.php:588
+
+			// 3.8.18 - eBay data missing: say so instead of rendering silently (static list or empty)
+			$fallback_message = EbayCategoriesModel::getConditionDescriptorFallbackMessage( $render_fields['fallback'] ?? false );
+			if ( $fallback_message ) {
+				$this->showMessage( $fallback_message, 2 );
+			}
         }
 
 		// // build available conditions array
@@ -320,6 +342,7 @@ class ProfilesPage extends WPL_Page {
 			'available_dispatch_times'  => $available_dispatch_times,
 			'specifics'  				=> $specifics,
             'conditions_and_descriptions' => $conditions_and_descriptions,
+			'uses_condition_descriptors' => $uses_condition_descriptors,
 			'available_conditions'  	=> $available_conditions,
 			'available_condition_descriptions'  	=> $available_condition_descriptions,
             'condition_descriptor_fields' => $condition_descriptor_fields,
@@ -604,7 +627,21 @@ class ProfilesPage extends WPL_Page {
 		$details = self::fixProfilePrices( $details );
 
         // Upload GPSR images to EPS
-        $details = self::processGpsrImages( $details, $account_id );
+        $gpsr_details = self::processGpsrImages( $details, $account_id );
+
+        // A failed EPS upload returns false. Never assign that to $details: the following
+        // assignments would vivify false into a fresh empty array and we would overwrite
+        // the stored profile with an 11-key blob - category, prices, shipping, payment and
+        // the GPSR data gone, while the user is told "Profile saved." (#77855)
+        if ( false === $gpsr_details ) {
+            $message = __( 'Your profile was NOT saved, because an image could not be uploaded to eBay. The previously saved profile is unchanged. Please check the GPSR energy efficiency images and try again.', 'wp-lister-for-ebay' );
+            $this->showMessage( $message, true );
+            WPLE()->messages->add_message( $message, 'error', array( 'persistent' => true ) );
+            WPLE()->logger->error( 'saveProfile() aborted: processGpsrImages() failed for profile ' . $profile_id . ' - profile left unchanged' );
+            return;
+        }
+
+        $details = $gpsr_details;
 
 		// process item specifics
 		$item_specifics  = array();
@@ -670,6 +707,7 @@ class ProfilesPage extends WPL_Page {
         $details['professional_grader'] = $this->getValueFromPost( 'professional_grader' );
         $details['grade'] = $this->getValueFromPost( 'grade' );
         $details['certification_number'] = wp_unslash( $this->getValueFromPost( 'certification_number' ) );
+        $details['numerical_grade'] = $this->getValueFromPost( 'numerical_grade' );
 
 		if ( WPLE_IS_LITE_VERSION ) $specifics = array();
 			

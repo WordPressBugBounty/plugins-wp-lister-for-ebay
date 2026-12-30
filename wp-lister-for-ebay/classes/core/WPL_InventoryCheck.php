@@ -572,9 +572,16 @@ class WPL_InventoryCheck extends WPL_Model  {
 		$skipped_transactions = 0;
 		$recorded_line_items  = 0;
 		$line_items_mismatch  = false;
+		$sales_sync_off       = false;
 
         // loop over history records
         foreach ( $history as $record ) {
+
+            // #78109: "Synchronize sales" was off when this order came in - WP-Lister was told
+            // not to reduce stock, so 0 reduced units is the expected result, not a mismatch
+            if ( $record->action == 'inventory_sync_off' ) {
+                $sales_sync_off = true;
+            }
 
         	// count actually reduced stock units
             if ( $record->action == 'reduce_stock' ) {
@@ -624,6 +631,11 @@ class WPL_InventoryCheck extends WPL_Model  {
 
         // skip if units are equal
         if ( $units_purchased == $stock_units_reduced  &&  ! $line_items_mismatch ) {
+        	return false;
+        }
+
+        // nothing reduced because sales sync was disabled - not a mismatch (#78109)
+        if ( $sales_sync_off && $stock_units_reduced == 0 && ! $line_items_mismatch ) {
         	return false;
         }
 

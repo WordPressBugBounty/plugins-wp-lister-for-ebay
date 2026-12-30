@@ -140,6 +140,12 @@ class SettingsPage extends WPL_Page {
 			$this->saveDeveloperSettings();
 		}
 
+		// create missing database tables
+		if ( $this->requestAction() == WPLE_MissingTables::ACTION ) {
+			check_admin_referer( WPLE_MissingTables::ACTION );
+			$this->createMissingTables();
+		}
+
         if ( $this->requestAction() == 'wple_clear_stocks_log' ) {
             check_admin_referer( 'wple_clear_stocks_log' );
 
@@ -153,6 +159,31 @@ class SettingsPage extends WPL_Page {
         }
 
 	}
+
+
+	// phpcs:disable WordPress.WP.I18n.TextDomainMismatch -- see WPLE_MissingTables.php
+	protected function createMissingTables() {
+		if ( ! current_user_can('manage_ebay_options') ) return;
+
+		$result = WPLE_MissingTables::create();
+
+		if ( $result['created'] ) {
+			/* translators: %s: list of database tables */
+			$msg = sprintf( esc_html__( 'Created missing database tables: %s', 'wp-lister-for-ebay' ), esc_html( join( ', ', $result['created'] ) ) );
+
+			// these are filled from eBay
+			if ( array_intersect( $result['created'], array( 'ebay_categories', 'ebay_store_categories', 'ebay_payment', 'ebay_shipping', 'ebay_sites' ) ) ) {
+				$msg .= '<br>' . esc_html__( 'Please click "Refresh Details" for each of your accounts in the account settings to load the eBay details and categories again.', 'wp-lister-for-ebay' );
+			}
+			$this->showMessage( $msg );
+		}
+
+		foreach ( $result['errors'] as $table => $error ) {
+			/* translators: 1: database table, 2: error message of the database */
+			$this->showMessage( sprintf( esc_html__( 'The database table %1$s could not be created: %2$s', 'wp-lister-for-ebay' ), esc_html( $table ), esc_html( $error ) ), 1 );
+		}
+	} // createMissingTables()
+	// phpcs:enable WordPress.WP.I18n.TextDomainMismatch
 
 
 	public function onDisplaySettingsPage() {
@@ -173,7 +204,10 @@ class SettingsPage extends WPL_Page {
         if ( 'advanced'   == $active_tab ) return $this->displayAdvancedSettingsPage();
         if ( 'accounts'   == $active_tab ) return $this->displayAccountsPage();
 
-        $license_activated = get_option( 'wple_api_key', false ) ? 1 : 0;
+        // 2026-11-16: gate on the activation flag, not on the licence field being non-empty.
+        // A failed activation no longer empties the field (see saveLicenseSettingsV2), so
+        // "a key is stored" is not the same as "this install is activated".
+        $license_activated = get_option( 'wple_activated_key' ) == '1' ? 1 : 0;
 
         $payment_methods = WC()->payment_gateways()->payment_gateways();
 
@@ -270,6 +304,7 @@ class SettingsPage extends WPL_Page {
 			'remove_links'                  => self::getOption( 'remove_links', 'default' ),
 			'template_ssl_mode'             => self::getOption( 'template_ssl_mode', '' ),
 			'default_image_size'            => self::getOption( 'default_image_size', 'full' ),
+			'enlarge_small_pictures'        => self::getOption( 'enlarge_small_pictures', '1' ),
 			'wc2_gallery_fallback'          => self::getOption( 'wc2_gallery_fallback', 'none' ),
 			'gallery_items_limit'        	=> self::getOption( 'gallery_items_limit', 12 ),
 			'hide_dupe_msg'                 => self::getOption( 'hide_dupe_msg' ),
@@ -312,7 +347,7 @@ class SettingsPage extends WPL_Page {
 
 			'create_incomplete_orders'        => self::getOption( 'create_incomplete_orders' ),
 			'sync_incomplete_orders'          => self::getOption( 'sync_incomplete_orders' ),
-			'handle_ebay_refunds'             => self::getOption( 'handle_ebay_refunds', 1 ),
+			'handle_ebay_refunds'             => self::getOption( 'handle_ebay_refunds', 0 ),
 			'handle_ebay_discounts'           => self::getOption( 'handle_ebay_discounts', 0 ),
 			'revert_stock_changes'            => self::getOption( 'revert_stock_changes', 1 ),
 			'record_cod_cost'                 => self::getOption( 'record_cod_cost', 0 ),
@@ -476,6 +511,7 @@ class SettingsPage extends WPL_Page {
 		self::updateOption( 'remove_links',     				$this->getValueFromPost( 'remove_links' ) );
 		self::updateOption( 'template_ssl_mode',   				$this->getValueFromPost( 'template_ssl_mode' ) );
 		self::updateOption( 'default_image_size',   			$this->getValueFromPost( 'default_image_size' ) );
+		self::updateOption( 'enlarge_small_pictures',			$this->getValueFromPost( 'enlarge_small_pictures' ) == '0' ? '0' : '1' );
 		self::updateOption( 'wc2_gallery_fallback', 			$this->getValueFromPost( 'wc2_gallery_fallback' ) );
 		self::updateOption( 'hide_dupe_msg',    				$this->getValueFromPost( 'hide_dupe_msg' ) );
         self::updateOption( 'display_product_counts',        $this->getValueFromPost( 'display_product_counts' ) );
@@ -744,7 +780,13 @@ class SettingsPage extends WPL_Page {
         self::updateOption( 'disable_profile_popup_errors',  $this->getValueFromPost( 'disable_profile_popup_errors' ) );
 
 		// updater instance
-		update_option( 'wple_instance',	    			trim( $this->getValueFromPost( 'wple_instance' ) ) );
+		// 2026-11-23: an empty field no longer blanks the Instance ID. An empty wple_instance
+		// makes the updater re-run its defaults on the next page load (WPLE_Update_API::
+		// on_plugin_activation) and drops the update check for that request.
+		$wple_instance = trim( (string) $this->getValueFromPost( 'wple_instance' ) );
+		if ( '' !== $wple_instance ) {
+			update_option( 'wple_instance', $wple_instance );
+		}
 
 		$this->handleChangedUpdateChannel();
 

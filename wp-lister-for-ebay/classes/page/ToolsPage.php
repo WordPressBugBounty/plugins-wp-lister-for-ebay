@@ -357,7 +357,7 @@ class ToolsPage extends WPL_Page {
 						// and always answers eBay error 16112 "Invalid authentication method" here.
 						// Measure what can actually expire instead: mint a fresh access token from
 						// the stored refresh token, which is the credential that really goes stale.
-						$minted = WPLE_eBayAccount::maybeMintToken( $account->id, true, true ); // user action: ignore a pause
+						$minted = WPLE_eBayAccount::maybeMintToken( $account->id, true, true ); // user clicked: ignore the dead-token backoff
 
 						if ( $minted ) {
 							$account = WPLE_eBayAccount::getAccount( $account->id );
@@ -401,41 +401,6 @@ class ToolsPage extends WPL_Page {
 					$this->showMessage( __( 'Your UserID is', 'wp-lister-for-ebay' ) . ' ' . wple_esc_data( $UserID ) );
 				}
 
-				// GetNotificationPreferences
-				if ( $_REQUEST['action'] == 'GetNotificationPreferences') {
-					$this->initEC();
-					$debug = $this->EC->GetNotificationPreferences();
-					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
-				}
-				// EnableUserNotificationPreferences
-				if ( $_REQUEST['action'] == 'EnableUserNotificationPreferences') {
-					$this->initEC();
-					$debug = $this->EC->SetUserNotificationPreferences( 'Enable' );
-					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
-				}
-				// DisableUserNotificationPreferences
-				if ( $_REQUEST['action'] == 'DisableUserNotificationPreferences') {
-					$this->initEC();
-					$debug = $this->EC->SetUserNotificationPreferences( 'Disable' );
-					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
-				}
-				// ResetNotificationPreferences
-				if ( $_REQUEST['action'] == 'ResetNotificationPreferences') {
-					$this->initEC();
-					$debug = $this->EC->ResetNotificationPreferences();
-					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
-				}
-				// GetNotificationsUsage
-				if ( $_REQUEST['action'] == 'GetNotificationsUsage') {
-					$this->initEC();
-					$debug = $this->EC->GetNotificationsUsage();
-					$this->EC->closeEbay();
-					wple_show_message( '<pre>'.wple_esc_data( $debug ).'</pre>' );
-				}
 
 				// update_ebay_transactions
 				if ( $_REQUEST['action'] == 'update_ebay_transactions_30') {
@@ -634,35 +599,129 @@ class ToolsPage extends WPL_Page {
 
 		$this->initEC();
 
-		//$ebay_time    = $this->EC->getEbayTime();
-        $ebay_time = $this->EC->getNTPTime();
+		// Two different clocks, and they must not be confused. This line used to read
+		// 'eBay time GMT' while carrying the NTP value, so a screenshot of the green box
+		// looked like proof of a working eBay connection. It never was: all it showed was
+		// that outbound UDP/123 to Google works. Support read it as a connection test and
+		// so did customers, which sent at least one import diagnosis down the wrong path.
+		//
+		//   NTP  - time.google.com over UDP. Says whether this server's clock is right.
+		//          Never touches api.ebay.com and says nothing about the connection.
+		//   eBay - GetUser over the real API transport. This one *is* the
+		//          connection test, and it returns eBay's own clock.
+		//
+		// Show both, label both, and never let one stand in for the other. (#77195)
+		$ntp_time   = $this->EC->getNTPTime();
+		$ebay_time  = false;
+		$ebay_error = '';
 
-		if ( $ebay_time === false ) {
-            $this->showMessage( __('Error fetching the time from an NTP Server. Please try again later', 'wp-lister-for-ebay'), true );
-            return;
-        }
+		// Only ask eBay when there is an account to ask with - otherwise the call fails for
+		// a reason that has nothing to do with clocks and would read as a broken connection.
+		$has_account = (bool) WPLE_eBayAccount::getAll();
+
+		if ( $has_account ) {
+			$ebay_raw = $this->EC->getEbayServerTime();
+
+			// getEbayServerTime() returns a formatted string when eBay answered and the response
+			// *object* on every other Ack - and an object is always truthy in PHP, so only
+			// is_string() tells a real answer apart from a failed call. (#77127)
+			if ( is_string( $ebay_raw ) && '' !== $ebay_raw ) {
+				$ebay_time = $ebay_raw;
+			} else {
+				$ebay_error = $this->getEbayErrorMessage( $ebay_raw );
+			}
+		}
+
+		// Reference clock for the offset: NTP by preference, because it is independent of
+		// eBay and still answers when the connection is down - which is exactly when this
+		// page gets opened. Fall back to eBay's clock where outbound UDP/123 is blocked,
+		// which is common on shared hosting.
+		$reference_time  = ( false !== $ntp_time ) ? $ntp_time : $ebay_time;
+		$reference_label = ( false !== $ntp_time ) ? 'NTP' : 'eBay';
+
+		if ( false === $reference_time ) {
+			$this->showMessage( __( 'Could not read the time from time.google.com (NTP) or from eBay, so no clock offset could be measured.', 'wp-lister-for-ebay' ), true );
+			$this->EC->closeEbay();
+			return;
+		}
 
 		$php_time     = date( 'Y-m-d H:i:s', time() );
 		$php_time_gmt = gmdate( 'Y-m-d H:i:s', time() );
 		$sql_time     = $this->getCurrentSqlTime( false );
 		$sql_time_gmt = $this->getCurrentSqlTime( true );
 
-		$ebay_time_ts = strtotime( substr($ebay_time,0,16) );
-		$sql_time_ts  = strtotime( substr( $sql_time,0,16) );
-		$time_diff    = $ebay_time_ts - $sql_time_ts;
-		$hours_offset = intval ($time_diff / 3600);
+		$reference_ts = strtotime( substr( $reference_time, 0, 16 ) );
+		$sql_time_ts  = strtotime( substr( $sql_time, 0, 16 ) );
+		$time_diff    = $reference_ts - $sql_time_ts;
+		$hours_offset = intval( $time_diff / 3600 );
+
+		if ( false !== $ntp_time ) {
+			$ntp_line = $ntp_time;
+		} else {
+			$ntp_line = __( 'no answer - outbound UDP port 123 is most likely blocked on this server. This says nothing about eBay.', 'wp-lister-for-ebay' );
+		}
+
+		if ( false !== $ebay_time ) {
+			$ebay_line = $ebay_time . ' - ' . __( 'eBay answered, so the connection works.', 'wp-lister-for-ebay' );
+		} elseif ( ! $has_account ) {
+			$ebay_line = __( 'not checked - no eBay account is connected on this site.', 'wp-lister-for-ebay' );
+		} else {
+			$ebay_line = __( 'NO ANSWER - the connection to eBay is not working.', 'wp-lister-for-ebay' );
+			if ( '' !== $ebay_error ) {
+				$ebay_line .= '<br>&nbsp; &nbsp; &nbsp; eBay: ' . wp_kses_post( $ebay_error );
+			}
+		}
 
 		$msg  = '';
-		$msg .= 'eBay time GMT: '. $ebay_time . "<br>";
+		$msg .= '<strong>' . __( 'Server clock', 'wp-lister-for-ebay' ) . '</strong> &ndash; ' . __( 'does not involve eBay', 'wp-lister-for-ebay' ) . '<br>';
+		$msg .= 'NTP time GMT (time.google.com): '. $ntp_line . "<br><br>";
+		$msg .= '<strong>' . __( 'eBay connection', 'wp-lister-for-ebay' ) . '</strong> &ndash; ' . __( 'a real API call to eBay', 'wp-lister-for-ebay' ) . '<br>';
+		$msg .= 'eBay time GMT (GetUser): '. $ebay_line . "<br><br>";
 		$msg .= 'SQL time GMT : '. $sql_time_gmt . "<br>";
 		$msg .= 'PHP time GMT : '. $php_time . " - date()<br>";
 		$msg .= 'PHP time GMT : '. $php_time_gmt . " - gmdate()<br><br>";
 		$msg .= 'Local SQL time: '. $sql_time . "<br>";
-		$msg .= 'Time difference: '.	human_time_diff( $ebay_time_ts, $sql_time_ts ) . "<!br>";
+		$msg .= sprintf( __( 'Time difference (local SQL vs %s):', 'wp-lister-for-ebay' ), $reference_label ) . ' ' . human_time_diff( $reference_ts, $sql_time_ts );
 		$msg .= ' ( offset: '.	$hours_offset . " )<br>";
 		$this->showMessage( $msg );
 
 		$this->EC->closeEbay();
+	}
+
+	/**
+	 * eBay's own reason for a failed call, or '' when there is none.
+	 *
+	 * Neither isset() nor empty() may be used on an EbatNs response or on the error
+	 * objects inside it: EbatNs_SimpleType declares __get() but no __isset(), and both
+	 * constructs consult __isset() first. On a protected property with no __isset() that
+	 * answers "not set" for every populated message, so an empty()-guarded reader is dead
+	 * code that always returns ''. Read the properties directly - the patched __get()
+	 * hands back '' for anything it cannot read. (#77195, #77127)
+	 *
+	 * @param  mixed  $response  EbatNs response object, or whatever the caller got instead
+	 * @return string
+	 */
+	protected function getEbayErrorMessage( $response ) {
+
+		if ( ! is_object( $response ) ) return '';
+
+		$error_set = $response->Errors;
+
+		if ( ! is_array( $error_set ) ) {
+			$error_set = is_object( $error_set ) ? array( $error_set ) : array();
+		}
+
+		foreach ( $error_set as $error ) {
+			if ( ! is_object( $error ) ) continue;
+
+			$long = (string) $error->LongMessage;
+			if ( '' !== $long ) return $long;
+
+			$short = (string) $error->ShortMessage;
+			if ( '' !== $short ) return $short;
+		}
+
+		return '';
 	}
 
 	public function viewLogfile() {
@@ -964,56 +1023,6 @@ class ToolsPage extends WPL_Page {
 
 
 
-	public function upscaleImage( $image_file ) {
-        $min_width      = intval( apply_filters( 'wple_listing_image_min_width', 500 ) );
-        $min_height     = intval( apply_filters( 'wple_listing_image_min_height', 500 ) );
-
-		$upload_dir = wp_upload_dir();
-		$image_path = $upload_dir['basedir'] .'/'. $image_file;
-
-		$image = wp_get_image_editor( $image_path ); // Return an implementation that extends <tt>WP_Image_Editor</tt>
-
-		if ( ! is_wp_error( $image ) ) {
-
-			$size = $image->get_size();
-			// echo "<pre>";print_r($size);echo"</pre>";#die();
-
-			// resize() was tweaked to allow upscaling
-		    $image->set_quality( 90 ); // default
-		    $image->resize( $min_width, $min_height, false );
-		    $result = $image->save( $image_path );
-			// echo "<pre>";print_r($result);echo"</pre>";#die();
-
-			$size = $image->get_size();
-			// echo "<pre>";print_r($size);echo"</pre>";#die();
-
-			return $size;
-
-		} else {
-			echo "<pre>";print_r($image);echo"</pre>";#die();
-			return false;
-		}
-
-	}
-
-	// allow resize() to upscale images
-	public function filter_image_resize_dimensions($default, $orig_w, $orig_h, $dest_w, $dest_h, $crop) {
-	    if ( $crop ) return null; // let the wordpress default function handle this
-
-        // don't crop, just resize using $dest_w x $dest_h as a maximum bounding box
-        $crop_w = $orig_w;
-        $crop_h = $orig_h;
-
-        $s_x = 0;
-        $s_y = 0;
-
-        // note the use of wp_expand_dimensions() instead of wp_constrain_dimensions()
-        list( $new_w, $new_h ) = wp_expand_dimensions( $orig_w, $orig_h, $dest_w, $dest_h );
-
-        // the return array matches the parameters to imagecopyresampled()
-	    return array( 0, 0, (int) $s_x, (int) $s_y, (int) $new_w, (int) $new_h, (int) $crop_w, (int) $crop_h );
-
-	} // filter image_resize_dimensions
 
 	public function checkProductImages() {
 
@@ -1024,11 +1033,6 @@ class ToolsPage extends WPL_Page {
 		$min_width      = intval( apply_filters( 'wple_listing_image_min_width', 500 ) );
 		$min_height     = intval( apply_filters( 'wple_listing_image_min_height', 500 ) );
 		$smallest_side = min( $min_height, $min_width );
-
-		// allow WP to upscale images
-		if ( isset( $_REQUEST['resize_images'] ) ) {
-			add_filter('image_resize_dimensions', array( $this, 'filter_image_resize_dimensions' ), 10, 6);
-		}
 
 
 		// process published listings
@@ -1078,26 +1082,6 @@ class ToolsPage extends WPL_Page {
 				}
 
 				// echo "<pre>";print_r($attachment_id);echo"</pre>";#die();
-
-				// resize image
-				if ( isset( $_REQUEST['resize_images'] ) ) {
-					$size = $this->upscaleImage( $meta['file'] );
-					if ( $size ) {
-
-						// update attachment meta sizes
-						// echo "<pre>new size: ";print_r($size);echo"</pre>";#die();
-						$meta['width']  = $size['width'];
-						$meta['height'] = $size['height'];
-						// echo wp_update_attachment_metadata( $post_id, $meta );
-						update_post_meta( $attachment_id, '_wp_attachment_metadata', $meta );
-
-						// clear EPS cache for listing item
-						ListingsModel::updateListing( $item['id'], array( 'eps' => NULL ) );
-
-						$this->showMessage( sprintf('Resized image <code>%s</code> to %s x %s.', $meta['file'], $meta['width'], $meta['height'] ) );
-						continue;
-					}
-				}
 
 				// get image url
 				$image_attributes    = wp_get_attachment_image_src( $attachment_id, 'full' );
@@ -1174,11 +1158,15 @@ class ToolsPage extends WPL_Page {
 		$msg .= '</table>';
 
 
+		// The old "Resize all" button overwrote the original media files and cleared the EPS
+		// cache of every affected listing. Small pictures are now enlarged per listing, as a
+		// separate copy, whenever a listing is published or revised - WPLE_SmallPictureHelper.
 		$msg .= '<p>';
-		$url = 'admin.php?page=wplister-tools&action=check_ebay_image_requirements&resize_images=yes&_wpnonce='.wp_create_nonce('e2e_tools_page');
-		if ( isset($_REQUEST['deep_scan']) && $_REQUEST['deep_scan'] == 'yes' ) $url .= '&deep_scan=yes';
-		$msg .= '<a href="'.$url.'" class="button">'.__( 'Resize all', 'wp-lister-for-ebay' ).'</a> &nbsp; ';
-		$msg .= 'Click this button to upscale all found images to '. $smallest_side. 'px.';
+		if ( WPLE_SmallPictureHelper::isEnabled() ) {
+			$msg .= sprintf( __( 'You do not need to change these files: when one of these listings is published, revised or relisted, WP-Lister sends eBay an enlarged copy of each picture below %d px. Your original files stay as they are. Replacing them with real photos of 1000 px or more still gives the sharpest result.', 'wp-lister-for-ebay' ), $smallest_side );
+		} else {
+			$msg .= sprintf( __( 'eBay rejects pictures below %d px. Replace them with larger photos, or enable "Enlarge small pictures" in WP-Lister > Settings > Advanced to send eBay an enlarged copy automatically.', 'wp-lister-for-ebay' ), $smallest_side );
+		}
 		$msg .= '</p>';
 
 		$this->showMessage( $msg, 1 );
@@ -1205,8 +1193,13 @@ class ToolsPage extends WPL_Page {
 		// curl_setopt($cURLhandle, CURLOPT_USERAGENT, $c_cURLopt_UserAgent) ;
 		curl_setopt($cURLhandle, CURLOPT_NOBODY, FALSE) ;
 		curl_setopt($cURLhandle, CURLOPT_POST, $usePost) ;
-		curl_setopt($cURLhandle, CURLOPT_SSL_VERIFYPEER, FALSE) ;
-		curl_setopt($cURLhandle, CURLOPT_SSL_VERIFYHOST, 0) ;
+		// same certificate check (and filter) as the real eBay requests, see EbatNs_Client::setTlsOptions()
+		$verify = (bool) apply_filters( 'wple_ebay_api_sslverify', true, $url );
+		curl_setopt($cURLhandle, CURLOPT_SSL_VERIFYPEER, $verify) ;
+		curl_setopt($cURLhandle, CURLOPT_SSL_VERIFYHOST, $verify ? 2 : 0) ;
+		if ( $verify && is_readable( ABSPATH . WPINC . '/certificates/ca-bundle.crt' ) ) {
+			curl_setopt($cURLhandle, CURLOPT_CAINFO, ABSPATH . WPINC . '/certificates/ca-bundle.crt' ) ;
+		}
 		// curl_setopt($cURLhandle, CURLOPT_MAXCONNECTS, 10) ;
 		curl_setopt($cURLhandle, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1) ;
 		// curl_setopt($cURLhandle, CURLOPT_CLOSEPOLICY, CURLCLOSEPOLICY_LEAST_RECENTLY_USED) ;
@@ -1379,11 +1372,11 @@ class ToolsPage extends WPL_Page {
             $this->addLogMessage( 'Failed to contact api.ebay.com via cURL.', false, 'Error: '. $response['error_string'] );
 		}
 
-		// try calling eBay API without parameters
-		// should return an Error 37 "Input data is invalid" and "SOAP Authentication failed"
-		//$url = 'https://api.ebay.com/wsapi?callname=GeteBayOfficialTime&siteid=0';
-		//$this->results->successEbay_1 = $this->checkUrl( $url, 'eBay API', 500, '<ns1:ErrorCode>37</ns1:ErrorCode>' );
-		//if ( $this->results->successEbay_1 ) return true;
+		// NOTE: there used to be a GeteBayOfficialTime probe here whose result was stored in
+		// successEbay_1. The call was deprecated and removed in 7f70ce65c, but nothing replaced
+		// the flag - and views/tools_debug.php went on using it to pick the summary sentence.
+		// If you reintroduce a probe here, do not resurrect successEbay_1: the summary now reads
+		// successEbay_curl / successEbay_2, which are the flags this method actually writes.
 
 		// alternative url #1
 		$url = 'https://api.ebay.com/wsapi';
@@ -1394,9 +1387,11 @@ class ToolsPage extends WPL_Page {
 		//$url = 'https://api.ebay.com/';
 		//$this->results->successEbay_3 = $this->checkUrl( $url, 'eBay API (root)', 202 );
 
-		// ebay web site
-		$url = 'http://www.ebay.com/';
-		$this->results->successEbay_4 = $this->checkUrl( $url, 'eBay (www.ebay.com)', 200 );
+		// The eBay storefront (www.ebay.com) used to be probed here for HTTP 200 and its result
+		// stored in successEbay_4. Removed: eBay serves 403 to datacenter IP ranges as a matter of
+		// policy, so this reported a red failure on practically every hosting environment, while
+		// WP-Lister never talks to www.ebay.com at all - only to api.ebay.com. The flag had no
+		// reader anywhere in the codebase; its only effect was to worry people.
 
 		return false;
 	}
@@ -1429,7 +1424,7 @@ class ToolsPage extends WPL_Page {
 		// }
 
 		// try update.wplab.com
-		$url = 'http://update.wplister.com/api/';
+		$url = 'https://update.wplister.com/api/';
 		$this->results->successWplabApi = $this->checkUrl( $url, 'WP Lab update server' );
 
 		// try wplister.com

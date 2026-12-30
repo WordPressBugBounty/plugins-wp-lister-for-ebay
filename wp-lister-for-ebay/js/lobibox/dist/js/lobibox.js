@@ -60,7 +60,7 @@ var Lobibox = Lobibox || {};
             }
         },
         _processInput: function (options) {
-            if ($.isArray(options.buttons)) {
+            if (Array.isArray(options.buttons)) {
                 var btns = {};
                 for (var i = 0; i < options.buttons.length; i++) {
                     btns[options.buttons[i]] = Lobibox.base.OPTIONS.buttons[options.buttons[i]];

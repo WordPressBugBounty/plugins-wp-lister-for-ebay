@@ -50,7 +50,7 @@ class WPLE_eBaySite extends WPL_Core {
 			}
 
 			if ( ! $site ) {
-				return false;
+				return;
 			}
 
 			$this->id = $id;
@@ -59,8 +59,6 @@ class WPLE_eBaySite extends WPL_Core {
 			foreach ( $site as $key => $value ) {
 			    $this->$key = $value;
 			}
-
-			return $this;
 		}
 
 	}

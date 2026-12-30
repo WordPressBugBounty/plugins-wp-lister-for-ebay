@@ -3,20 +3,30 @@
 Plugin Name: WP-Lister Lite for eBay
 Plugin URI: https://wordpress.org/plugins/wp-lister-for-ebay/
 Description: List products from WordPress on eBay. The easy way.
-Version: 3.8.17.7
+Version: 3.8.22
 Author: WP Lab
 Author URI: https://www.wplister.com/
-Max WP Version: 7.0
+Max WP Version: 7.2
 WC requires at least: 6.0.0
-WC tested up to: 10.4
+WC tested up to: 11.4
 Text Domain: wp-lister-for-ebay
 Domain Path: /languages
 License: GPL2+
+Requires at least: 6.2
+Requires PHP: 7.4
 */
+
+// PHP version guard: the plugin needs PHP 7.4+ (typed properties, bundled Guzzle/PSR).
+// On older PHP show an admin notice and stop here instead of fataling.
+// This whole file must stay PHP 5.6 parseable (CI: lint-php70).
+if ( version_compare( PHP_VERSION, '7.4', '<' ) ) {
+	require_once dirname( __FILE__ ) . '/wple-php-guard.php';
+	return;
+}
 
 if ( class_exists('WPL_WPLister') ) die(sprintf( 'WP-Lister for eBay %s is already installed and activated. Please deactivate any other version before you activate this one.', WPLE_PLUGIN_VERSION ));
 
-define('WPLE_PLUGIN_VERSION', '3.8.17.7' );
+define('WPLE_PLUGIN_VERSION', '3.8.22' );
 define('WPLE_PLUGIN_PATH', realpath( dirname(__FILE__) ) );
 define('WPLE_PLUGIN_URL', plugins_url() . '/' . basename(dirname(__FILE__)) . '/' );
 // backwards compatibility for add-ons - will be removed in next major release (3.3)
@@ -57,6 +67,19 @@ spl_autoload_register('WPL_Autoloader::autoload');
 
 if ( ! defined('WPLE_IS_LITE_VERSION')) define('WPLE_IS_LITE_VERSION', true );
 
+// site details that could not be refreshed (GeteBayDetails sunset) - stored data kept, notice
+EbaySiteDetailsModel::init();
+// shipping discount profiles that could not be refreshed (GetShippingDiscountProfiles sunset 2027-01-19) - stored profiles kept, notice
+EbayCombinedShippingModel::initNotice();
+
+// dead OAuth refresh tokens: backoff + "reconnect your eBay account" notice
+WPLE_TokenHealth::init();
+// "Your staging pattern matches this site. Is this a staging copy?"
+WPLE_StagingQuestion::init();
+WPLE_CreateOrdersCheck::init();
+// eBay grants from before the 2025-12-07 scope fix: daily scope check + "reconnect to grant new permissions" notice
+WPLE_ScopeHealth::init();
+
 
 if ( ! class_exists('WPL_WPLister') ) {
 class WPL_WPLister extends WPL_BasePlugin {
@@ -96,6 +119,9 @@ class WPL_WPLister extends WPL_BasePlugin {
 		$this->initClasses();
 		$this->loadAccounts();
 
+		// run pending db upgrade steps on the first request after a plugin update, whatever kind of request
+		// it is - not only when somebody opens a WP-Lister page (priority 5: after WooCommerce's own init)
+		add_action( 'init', array( 'WPLE_UpgradeHelper', 'maybe_upgrade_db_on_load' ), 5 );
 		add_action( 'init', array( 'WPL_Logger', 'removeOldLogsOnUpdate' ), 5 );
 
 		if ( is_admin() ) {
@@ -103,7 +129,7 @@ class WPL_WPLister extends WPL_BasePlugin {
 			// require_once( WPLE_PLUGIN_PATH . '/classes/integration/WooOrderMetaBox.php' );
 			// require_once( WPLE_PLUGIN_PATH . '/classes/integration/WooEbayProduct.php' );
 			$oInstall 	= new WPLister_Install( __FILE__ );
-			$oUninstall = new WPLister_Uninstall( __FILE__ );
+			WPLister_Uninstall::init();
 			$this->loadPages();
 		}
 
@@ -331,6 +357,9 @@ class WPL_WPLister extends WPL_BasePlugin {
 // instantiate plugin
 global $oWPL_WPLister; // keep backward compatibility for importer add-on
 $oWPL_WPLister = WPL_WPLister::get_instance();
+
+// our pages need WooCommerce
+add_action( 'admin_init', array( 'WPL_Setup', 'stopPageWithoutWooCommerce' ), 1 );
 
 // Declare support for WCs Custom Order Tables
 add_action( 'before_woocommerce_init', function() {

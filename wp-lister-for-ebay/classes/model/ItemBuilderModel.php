@@ -18,6 +18,8 @@ class ItemBuilderModel extends WPL_Model {
 	protected $variationSplitAttributes = array();
 	private $tmpVariationSpecificsSet = array();
 	public $VariationsHaveStock;
+	private $is_revise = false;
+	public $StockWithoutNumber = false; // "Manage stock" is off, something is in stock, and its quantity on eBay stays as it is
 
 	public $result = false;
 
@@ -28,6 +30,19 @@ class ItemBuilderModel extends WPL_Model {
 	 * before buildVariations().
 	 */
 	public $main_image_is_self_hosted = true;
+
+	/**
+	 * Number of distinct pictures the WooCommerce product has (main image + gallery), set by
+	 * buildImages(). keepLiveGalleryOnRevise() needs it to tell "the product only has one
+	 * picture" apart from "the profile only sends one picture". #78040
+	 */
+	public $product_picture_count = 0;
+
+	/**
+	 * Pictures of this listing that were below eBay's 500 px minimum and were replaced by an
+	 * enlarged copy while building the item - see WPLE_SmallPictureHelper.
+	 */
+	public $enlarged_pictures = array();
 
 	public $site_id = null;
 	public $listing_id = null;
@@ -79,6 +94,10 @@ class ItemBuilderModel extends WPL_Model {
 		$this->profile_details = $profile_details;
 		$this->session = $session;
 
+		WPLE_SmallPictureHelper::reset();
+		$this->enlarged_pictures = array();
+
+		$this->is_revise = (bool) $reviseItem;
 		$this->setQuantity();
 
 		// set listing title
@@ -174,6 +193,29 @@ class ItemBuilderModel extends WPL_Model {
         $this->item->setTitle( WPLE_TranslationHelper::translateText( $this->item->getTitle(), $listing->getAccountId() ) );
         $this->item->setDescription( WPLE_TranslationHelper::translateText( $this->item->getDescription(), $listing->getAccountId() ) );
 
+		// #78005: guard against a vanished/unreadable template folder producing a near-empty
+		// description (e.g. just the empty <style> wrapper left by TemplatesModel::getContent())
+		// that would silently wipe the live eBay description. Image/video-only templates with no
+		// visible text are NOT considered empty.
+		$final_description    = $this->item->getDescription();
+		$description_is_empty = trim( strip_tags( (string) $final_description ) ) === ''
+			&& ! preg_match( '#<(img|iframe|video|audio|embed|object|source|svg|picture)\b#i', (string) $final_description );
+
+		if ( $description_is_empty ) {
+			$template_folder = $listing->getTemplate() ? ( new TemplatesModel( $listing->getTemplate() ) )->folderpath : '(no template assigned)';
+
+			if ( $reviseItem ) {
+				// real omission: EbatNs_Client::encodeMessage() serializes with $preserveNull = true and
+				// EbatNs_SimpleType::serialize() checks isset() first, so setting null drops the whole
+				// <Description> element from the XML. '' would still serialize as
+				// <Description><![CDATA[]]></Description> - present and empty - which wipes the live
+				// description on eBay just the same. Never use '' here.
+				$this->item->setDescription( null );
+				WPLE()->logger->error( "ItemBuilderModel::buildItem() - listing #{$id}: empty description detected on revise, omitting <Description> instead of wiping the live eBay listing. Template folder: {$template_folder}" );
+			} else {
+				WPLE()->logger->error( "ItemBuilderModel::buildItem() - listing #{$id}: empty description detected on build, refusing to publish an empty description. Template folder: {$template_folder}" );
+			}
+		}
 
 		// adjust item if this is a ReviseItem request
 		if ( $reviseItem ) {
@@ -190,6 +232,14 @@ class ItemBuilderModel extends WPL_Model {
 			WPLE()->logger->info('UUID src: '.$uuid_src);
 		}
 
+		// tell the seller which pictures were enlarged for eBay. Flash only: this also runs for
+		// every background revise (stock/price sync), and a persistent notice per run would
+		// pile up. The preview shows it explicitly, the logfile has one line per picture.
+		$this->enlarged_pictures = WPLE_SmallPictureHelper::getEnlarged();
+		if ( ! empty( $this->enlarged_pictures ) && ! $preview ) {
+			wple_show_message( WPLE_SmallPictureHelper::getNoticeText( count( $this->enlarged_pictures ) ), 'info' );
+		}
+
 		// filter final item object before it's sent to eBay
 		$this->item = apply_filters_deprecated( 'wplister_filter_listing_item', array($this->item, $this->listing, $this->profile_details, $this->product_id), '2.8.4', 'wple_filter_listing_item' );
 		$this->item = apply_filters( 'wple_filter_listing_item', $this->item, $this->listing, $this->profile_details, $this->product_id, $reviseItem );
@@ -201,6 +251,18 @@ class ItemBuilderModel extends WPL_Model {
 	 * adjust item for ReviseItem request
 	 */
 	public function adjustItemForRevision() {
+
+		// never shrink a live eBay gallery as a side effect of a revise #78040
+		$this->keepLiveGalleryOnRevise();
+
+		// remove a secondary category that is still on the eBay listing when the profile
+		// doesn't allow one (eBay keeps fields that ReviseItem leaves out, and charges for them).
+		// Only on ReviseItem: AddItem/RelistItem simply leave it out. #78162
+		if ( ! $this->listing->isSecondaryCategoryEnabled() && ! $this->item->getSecondaryCategory() ) {
+			$category = new CategoryType();
+			$category->setCategoryID( 0 );
+			$this->item->setSecondaryCategory( $category );
+		}
 
 		// check if title should be omitted:
 		// The title or subtitle cannot be changed if an auction-style listing has a bid or ends within 12 hours,
@@ -224,13 +286,119 @@ class ItemBuilderModel extends WPL_Model {
 	} /* end of adjustItemForRevision() */
 
 	/**
+	 * ReviseItem only: leave the pictures on eBay alone instead of cutting a live gallery down
+	 * to one picture. #78040
+	 *
+	 * With "Upload to EPS" = No, buildImages() sends only the main image - fine for AddItem,
+	 * but on ReviseItem eBay REPLACES the whole picture set with what we send. A listing that
+	 * was published with its full gallery (EPS on, or EPS gone and the seller switched to "No"
+	 * as advised) therefore lost every picture but the first on the next automatic stock or
+	 * price revise - silently, the revise itself succeeds.
+	 *
+	 * Rule: when we would send exactly one picture, the product has more than one, and eBay
+	 * is known to hold more than one (or we don't know how many it holds), drop PictureDetails
+	 * from the request. An omitted element is left unchanged by eBay, and checkItem() already
+	 * accepts a missing PictureDetails on revise as deliberate (#77239). When the stored
+	 * GetItem details say eBay has at most one picture, nothing changes, so a new main image
+	 * still reaches single-picture listings.
+	 *
+	 * Variation listings: Variations->Pictures goes as well whenever PictureDetails goes.
+	 * buildVariations() has already put the variation pictures in as self hosted URLs, and eBay
+	 * checks them against the gallery it keeps. When that gallery is eBay hosted (the listing
+	 * was published with EPS on) the whole revise fails with error 20004 "A mixture of Self
+	 * Hosted and EPS pictures are not allowed" (#77821) - measured 2026-11-23 on a live EPS
+	 * variation listing: the 3.8.19-beta1 request shape got 20004, the same request without
+	 * Variations->Pictures went through. The stored picture URLs cannot tell the two classes
+	 * apart (eBay serves self hosted pictures from i.ebayimg.com too), so the picture side of
+	 * the listing is left alone completely. An omitted Variations->Pictures keeps the live
+	 * variation pictures (measured 2026-11-15, #77995) - the same shape the restricted revise
+	 * mode sends (applyRestrictedReviseMode()).
+	 */
+	public function keepLiveGalleryOnRevise() {
+		$mode = $this->profile_details['with_additional_images'] ?? false;
+		if ( $mode && $mode != '0' ) return; // EPS modes build the full set themselves
+
+		$pictures = $this->item->getPictureDetails();
+		if ( ! is_object( $pictures ) ) return; // already omitted
+		$sending = self::countPictureURLs( $pictures );
+		if ( $sending !== 1 ) return;
+		if ( $this->product_picture_count <= 1 ) return; // the product really has one picture
+
+		$on_ebay = null; // unknown
+		$details = $this->listing->getListingDetails();
+		if ( is_object( $details ) && method_exists( $details, 'getPictureDetails' ) ) {
+			$on_ebay = self::countPictureURLs( $details->getPictureDetails() );
+		} elseif ( is_array( $details ) && isset( $details['PictureDetails'] ) ) {
+			$on_ebay = self::countPictureURLs( $details['PictureDetails'] );
+		}
+		if ( $on_ebay !== null && $on_ebay <= 1 ) return; // nothing on eBay that could be lost
+
+		$this->item->setPictureDetails( null );
+
+		// never self hosted variation pictures next to a kept (possibly eBay hosted) gallery - 20004, see above
+		$variation_pictures_kept = false;
+		$variations = $this->item->getVariations();
+		if ( is_object( $variations ) && method_exists( $variations, 'getPictures' ) && $variations->getPictures() ) {
+			$variations->setPictures( null );
+			$variation_pictures_kept = true;
+		}
+
+		WPLE()->logger->info( sprintf(
+			'listing #%d: "Upload to EPS" is No, so only the main image would be sent, but the product has %d pictures and eBay holds %s - leaving the eBay pictures%s unchanged on this revise (#78040)',
+			$this->listing_id, $this->product_picture_count, $on_ebay === null ? 'an unknown number' : $on_ebay,
+			$variation_pictures_kept ? ' and the variation pictures' : ''
+		) );
+	}
+
+	/**
+	 * Count the PictureURLs of a PictureDetailsType object or of its decoded array form.
+	 * Returns null when the input carries no picture information at all.
+	 */
+	public static function countPictureURLs( $pictures ) {
+		if ( is_object( $pictures ) && method_exists( $pictures, 'getPictureURL' ) ) {
+			$urls = $pictures->getPictureURL();
+		} elseif ( is_array( $pictures ) && array_key_exists( 'PictureURL', $pictures ) ) {
+			$urls = $pictures['PictureURL'];
+		} else {
+			return null;
+		}
+		if ( ! is_array( $urls ) ) $urls = ( $urls === null || $urls === '' ) ? array() : array( $urls );
+		return count( array_filter( $urls, function ( $u ) { return is_string( $u ) && trim( $u ) !== ''; } ) );
+	}
+
+	/**
 	 * @return void
 	 */
     public function setQuantity() {
 		$stock = $this->listing->getStockQuantity();
+		if ( $this->is_revise && ! ProductWrapper::hasVariations( $this->product_id ) ) $stock = $this->getQuantityWithoutNumber( $stock, $this->product_id );
 
 	    $this->item->setQuantity( $stock );
     }
+
+	/** @return int|null null: the quantity on eBay stays as it is, see ListingsModel::getQuantityWithoutNumber() */
+	private function getQuantityWithoutNumber( $quantity, $post_id ) {
+		$quantity = ListingsModel::getQuantityWithoutNumber( $quantity, $post_id, $this->profile_details );
+		if ( null === $quantity ) $this->StockWithoutNumber = true;
+		return $quantity;
+	}
+
+	/** @return array|null the variations of the listing that WP-Lister knows on eBay. null: it knows none, so it can't tell which one is new */
+	private function getVariationsOnEbay() {
+		$on_ebay = maybe_unserialize( ListingsModel::getItem( $this->listing_id )['variations'] ?? '' );
+		return is_array( $on_ebay ) && $on_ebay ? $on_ebay : null;
+	}
+
+	/**
+	 * The same for a variation. One that is not on eBay yet needs a number: it keeps what WooCommerce has stored
+	 *
+	 * @param array|null $on_ebay from getVariationsOnEbay(), each one is found once: an empty list means that all have been found
+	 */
+	private function getVariationQuantityWithoutNumber( $quantity, $var, &$on_ebay ) {
+		$in_stock = ListingsModel::isInStockWithoutNumber( $var['post_id'] );
+		$is_new   = ! $this->is_revise || ( is_array( $on_ebay ) && ! ListingsModel::checkIfVariationExistsInCache( $var, $on_ebay ) );
+		return $in_stock && $is_new ? $quantity : $this->getQuantityWithoutNumber( $quantity, $var['post_id'] );
+	}
 
 	/**
 	 * Set the listing's marketplace
@@ -341,6 +509,8 @@ class ItemBuilderModel extends WPL_Model {
 			$profile_details['grade']				= get_post_meta( $post_id, '_ebay_grade', true );
 		if ( get_post_meta( $post_id, '_ebay_certification_number', true ) )
 			$profile_details['certification_number']				= get_post_meta( $post_id, '_ebay_certification_number', true );
+		if ( get_post_meta( $post_id, '_ebay_numerical_grade', true ) )
+			$profile_details['numerical_grade']				= get_post_meta( $post_id, '_ebay_numerical_grade', true );
 
 		// check for custom product level bestoffer options
 		if ( get_post_meta( $post_id, '_ebay_bestoffer_enabled', true ) )
@@ -628,9 +798,14 @@ class ItemBuilderModel extends WPL_Model {
 
 		if ( ( trim($main_image) == '' ) && ( sizeof($images) > 0 ) ) $main_image = $images[0];
 
+		// how many distinct pictures the product really has - see keepLiveGalleryOnRevise() #78040
+		$all_pictures = array_merge( array( $main_image ), is_array( $images ) ? $images : array() );
+		$all_pictures = array_filter( array_map( function ( $u ) { return is_string( $u ) ? trim( $u ) : ''; }, $all_pictures ), 'strlen' );
+		$this->product_picture_count = count( array_unique( $all_pictures ) );
+
 		// handle product image
 		$pic = new PictureDetailsType();
-		$pic->addPictureURL( wple_encode_url( $main_image ) );
+		$pic->addPictureURL( wple_encode_url( WPLE_SmallPictureHelper::maybeEnlarge( $main_image ) ) );
 
 		// handle gallery type
 		$gallery_type = $this->profile_details['gallery_type'] ??  'Gallery';
@@ -672,7 +847,8 @@ class ItemBuilderModel extends WPL_Model {
 	private function pictureUrlForListing( $image_url ) {
 
 		if ( $this->main_image_is_self_hosted ) {
-			return $image_url;
+			// below 500 px: eBay fetches an enlarged copy from the shop instead
+			return WPLE_SmallPictureHelper::maybeEnlarge( $image_url );
 		}
 
 		return $this->lm->uploadPictureToEPS( $image_url, $this->listing_id, $this->session );
@@ -912,8 +1088,15 @@ class ItemBuilderModel extends WPL_Model {
 		}
 
 		// item condition description
+		//
+		// condition_description is the two-meanings column (free text for
+		// most categories, a structured ConditionDescriptors value id for categories that
+		// use the block built in buildProfileOptions()). Suppression is coupled through
+		// EbayCategoriesModel::categoryUsesConditionDescriptors() - still the trading-card
+		// whitelist underneath for this commit, see that method's docblock for why it is
+		// not accessor-driven yet.
 		$condition_description = false;
-		if ( @$this->profile_details['condition_description'] != '' && $this->item->getPrimaryCategory() && !in_array( $this->item->getPrimaryCategory()->getCategoryID(), EbayCategoriesModel::getTradingCardsCategories() ) ) {
+		if ( @$this->profile_details['condition_description'] != '' && $this->item->getPrimaryCategory() && !EbayCategoriesModel::categoryUsesConditionDescriptors( $this->item->getPrimaryCategory()->getCategoryID(), $this->site_id, $this->account_id ) ) {
 			$condition_description =  $this->profile_details['condition_description'];
 			$templatesModel = new TemplatesModel();
 			$condition_description = $templatesModel->processAllTextShortcodes( $product_id, $condition_description );
@@ -942,44 +1125,69 @@ class ItemBuilderModel extends WPL_Model {
 		if ( $this->profile_details['condition_id'] != 'none' && !empty( $this->profile_details['condition_id'] ) ) {
 			$this->item->setConditionID( $this->profile_details['condition_id'] );
 
-			// For "Ungraded" trading cards, we'll need to include the ConditionDescriptorType to the request #62252
-			if ( $this->item->getPrimaryCategory() && in_array($this->item->getPrimaryCategory()->getCategoryID(), EbayCategoriesModel::getTradingCardsCategories() ) ) {
+			// For "Ungraded"/"Graded" trading cards, we'll need to include the ConditionDescriptorType
+			// in the request #62252. The NameIDs used to be hard-coded (40001/27501/27502/27503) -
+			// those are trading-card IDs only; coin categories use a fully disjoint range (1-5). They are now read
+			// from EbayCategoriesModel::getConditionDescriptorsForCategory() - the live eBay metadata
+			// for this category - and fall back to the historical literals only when that accessor has
+			// no answer yet (cold cache, or a marketplace that genuinely reports none, e.g. EBAY_DE).
+			// The gate itself is intentionally still the whitelist - see
+			// EbayCategoriesModel::categoryUsesConditionDescriptors() for why.
+			if ( $this->item->getPrimaryCategory() && EbayCategoriesModel::categoryUsesConditionDescriptors( $this->item->getPrimaryCategory()->getCategoryID(), $this->site_id, $this->account_id ) ) {
+				$category_id = $this->item->getPrimaryCategory()->getCategoryID();
+				$descriptor_map = EbayCategoriesModel::getConditionDescriptorsForCategory( $category_id, $this->site_id, $this->account_id );
+				// 3.8.18 - the historical card NameIDs (40001/27501-27503) are trading-card ids only;
+				// a coin category with no live data must not fall back to them
+				$is_trading_card = in_array( (string) $category_id, EbayCategoriesModel::getTradingCardsCategories() );
+
 				$conditionDescContainer = new ConditionDescriptorsType();
 				if ( $this->item->getConditionID() == 4000 ) {
-					
-					$conditionType = new ConditionDescriptorType();
-					$conditionType->setName('40001');
-					$conditionType->setValue($this->profile_details['condition_description']);
-					$conditionDescContainer->addConditionDescriptor( $conditionType );
+
+					$descriptors_for_condition = isset( $descriptor_map[4000] ) && is_array( $descriptor_map[4000] ) ? $descriptor_map[4000] : array();
+					$entries = self::resolveSingleConditionDescriptor(
+						$descriptors_for_condition,
+						@$this->profile_details['condition_description'],
+						$is_trading_card ? '40001' : null // legacy trading-card fallback when the live map is empty
+					);
+					foreach ( $entries as $entry ) {
+						$conditionType = new ConditionDescriptorType();
+						$conditionType->setName( $entry['name'] );
+						if ( $entry['value'] !== null )           $conditionType->setValue( $entry['value'] );
+						if ( $entry['additional_info'] !== null ) $conditionType->setAdditionalInfo( $entry['additional_info'] );
+						$conditionDescContainer->addConditionDescriptor( $conditionType );
+					}
 					//$item->setConditionDescriptors( $conditionDescContainer );
 					$this->item->ConditionDescriptors = $conditionDescContainer;
 				} elseif ( $this->item->getConditionID() == 2750 ) {
-					// Professional Grader
-					if ( !empty( $this->profile_details['professional_grader'] ) ) {
-						$conditionType = new ConditionDescriptorType();
-						$conditionType->setName('27501');
-						$conditionType->setValue($this->profile_details['professional_grader']);
-						$conditionDescContainer->addConditionDescriptor( $conditionType );
-					}
 
-					// Grade
-					if ( !empty( $this->profile_details['grade'] ) ) {
+					$descriptors_for_condition = isset( $descriptor_map[2750] ) && is_array( $descriptor_map[2750] ) ? $descriptor_map[2750] : array();
+					$entries = self::resolveGradedConditionDescriptors(
+						$descriptors_for_condition,
+						$this->profile_details,
+						$is_trading_card ? array( // legacy trading-card fallback when the live map is empty
+							'professional_grader' => '27501',
+							'grade'                => '27502',
+							'certification_number' => '27503',
+						) : array()
+					);
+					foreach ( $entries as $entry ) {
 						$conditionType = new ConditionDescriptorType();
-						$conditionType->setName('27502');
-						$conditionType->setValue($this->profile_details['grade']);
-						$conditionDescContainer->addConditionDescriptor( $conditionType );
-					}
-
-					// Certification Number
-					if ( !empty( $this->profile_details['certification_number'] ) ) {
-						$conditionType = new ConditionDescriptorType();
-						$conditionType->setName('27503');
-						$conditionType->setAdditionalInfo( $this->profile_details['certification_number'] );
+						$conditionType->setName( $entry['name'] );
+						if ( $entry['value'] !== null )           $conditionType->setValue( $entry['value'] );
+						if ( $entry['additional_info'] !== null ) $conditionType->setAdditionalInfo( $entry['additional_info'] );
 						$conditionDescContainer->addConditionDescriptor( $conditionType );
 					}
 
 				}
-				$this->item->ConditionDescriptors = $conditionDescContainer;
+				// 3.8.18 - never send an empty <ConditionDescriptors/> container to eBay: only
+				// attach it when at least one descriptor was resolved
+				$resolved = $conditionDescContainer->getConditionDescriptors();
+				if ( ! empty( $resolved ) ) {
+					$this->item->ConditionDescriptors = $conditionDescContainer;
+				} else {
+					$this->item->ConditionDescriptors = null;
+					WPLE()->logger->info( 'buildProfileOptions(): no condition descriptors resolved for category '. $category_id .' / condition '. $this->item->getConditionID() .' - not sending ConditionDescriptors' );
+				}
 			}
 		}
 
@@ -1034,6 +1242,217 @@ class ItemBuilderModel extends WPL_Model {
 
 
 	} /* end of buildProfileOptions() */
+
+	/**
+	 * Guarded logger for the pure resolve*ConditionDescriptor* helpers below - they are
+	 * documented as callable without WordPress loaded (the offline harness does exactly
+	 * that), so this must not fatal when WPLE() does not exist.
+	 */
+	private static function logDescriptorResolution( $message ) {
+		if ( function_exists( 'WPLE' ) && WPLE() && isset( WPLE()->logger ) ) {
+			WPLE()->logger->debug( $message );
+		}
+	}
+
+	/**
+	 * Resolve the ConditionDescriptor(s) for an item sitting on ConditionID 4000
+	 * ("Ungraded"/"Not professionally graded" - the one condition that always carries
+	 * exactly one descriptor: 40001 "Card Condition" for trading cards, 2 "Coin Condition"
+	 * for coins). Pure function - no WordPress, no eBay calls - so it can be fed a
+	 * decoded get_item_condition_policies response directly.
+	 *
+	 * Deliberately NOT category-branched: whichever single descriptor the live map
+	 * reports for this condition gets used, by its OWN id and OWN mode - that is what
+	 * makes this one function correct for both the card and the coin namespace without
+	 * knowing which category it is looking at.
+	 *
+	 * SELECTION_ONLY is the measured mode for both 40001 (cards) and 2 (coins) - a stored
+	 * value that is not one of the live enum ids is not sent at all; free text can never
+	 * satisfy a SELECTION_ONLY field (hard constraint from the build order; coin descriptor
+	 * 2 "Coin Condition" is REQUIRED + SELECTION_ONLY with exactly 4 values: 7/8/9/10).
+	 * FREE_TEXT would be sent as AdditionalInfo, matching how 27503/5 "Certification
+	 * number" is sent elsewhere in this class - no live descriptor is known to use
+	 * FREE_TEXT under 4000 today, this branch exists so the function does not silently
+	 * misuse Value for a mode it was not measured against.
+	 *
+	 * @param array       $descriptors_for_condition  array( descriptor_id => spec ) for condition
+	 *                                                 4000 only, as returned by
+	 *                                                 EbayCategoriesModel::getConditionDescriptorsForCategory().
+	 *                                                 Empty when the live map has no answer.
+	 * @param string|null $profile_value               profile_details['condition_description']
+	 * @param string|null $legacy_name_id              NameID to fall back to, UNVALIDATED, when
+	 *                                                  $descriptors_for_condition is empty - keeps the
+	 *                                                  three trading-card categories byte-identical to
+	 *                                                  today's payload while the live map is cold. Pass
+	 *                                                  null for categories that never had a hard-coded
+	 *                                                  NameID (i.e. everything that is not a trading card).
+	 * @return array  list of array( 'name' => string, 'value' => string|null, 'additional_info' => string|null )
+	 */
+	public static function resolveSingleConditionDescriptor( array $descriptors_for_condition, $profile_value, $legacy_name_id = null ) {
+		$entries = array();
+
+		if ( empty( $descriptors_for_condition ) ) {
+			// no live answer - fall back to the historical, unvalidated literal so the
+			// three trading-card categories never regress while the live map is cold
+			if ( $legacy_name_id !== null && ! empty( $profile_value ) ) {
+				$entries[] = array( 'name' => (string) $legacy_name_id, 'value' => $profile_value, 'additional_info' => null );
+			}
+			return $entries;
+		}
+
+		foreach ( $descriptors_for_condition as $descriptor_id => $spec ) {
+			$descriptor_id = (string) $descriptor_id; // numeric keys get cast to int by PHP - see parseConditionDescriptors()
+			$mode = isset( $spec['mode'] ) ? $spec['mode'] : '';
+
+			if ( $mode === 'FREE_TEXT' ) {
+				if ( ! empty( $profile_value ) ) {
+					$entries[] = array( 'name' => $descriptor_id, 'value' => null, 'additional_info' => $profile_value );
+				}
+				continue;
+			}
+
+			if ( $mode === 'SELECTION_ONLY' ) {
+				$values = isset( $spec['values'] ) && is_array( $spec['values'] ) ? $spec['values'] : array();
+				if ( $profile_value !== null && $profile_value !== '' && isset( $values[ $profile_value ] ) ) {
+					$entries[] = array( 'name' => $descriptor_id, 'value' => (string) $profile_value, 'additional_info' => null );
+				} else {
+					self::logDescriptorResolution( 'resolveSingleConditionDescriptor(): descriptor '. $descriptor_id .' is SELECTION_ONLY/REQUIRED but the stored condition_description ('. var_export( $profile_value, true ) .') is not one of its live enum values - sending no descriptor for this item instead of an invalid one.' );
+				}
+				continue;
+			}
+
+			// unknown/unmeasured mode - do not guess which setter to use
+			self::logDescriptorResolution( 'resolveSingleConditionDescriptor(): descriptor '. $descriptor_id .' has an unmeasured mode ('. var_export( $mode, true ) .') - skipping.' );
+		}
+
+		return $entries;
+	} // resolveSingleConditionDescriptor()
+
+	/**
+	 * Resolve the ConditionDescriptor(s) for an item sitting on ConditionID 2750
+	 * ("Graded"/"Professionally graded"). Pure function, same contract as
+	 * resolveSingleConditionDescriptor() above.
+	 *
+	 * Matches descriptors to profile fields BY NAME, not by id or position, because the
+	 * ids themselves are category-specific (cards: 27501/27502/27503, coins: 1/3/4/5) -
+	 * name text is the only thing both namespaces agree on ("grader", "grade", "certif...").
+	 * "Numerical grade" (coin descriptor 4, REQUIRED, dependsOn Letter grade) is fed by the
+	 * numerical_grade profile field since 3.8.18 and is only sent when its value is allowed
+	 * for the chosen Letter grade (eBay's per-value constraints); a required descriptor with
+	 * nothing valid to send is skipped and logged, never guessed.
+	 *
+	 * @param array $descriptors_for_condition  array( descriptor_id => spec ) for condition 2750
+	 * @param array $profile_details            profile_details array (professional_grader / grade /
+	 *                                           certification_number)
+	 * @param array $legacy_name_ids             array( profile_field => NameID ), fallback used
+	 *                                           UNVALIDATED only when $descriptors_for_condition is
+	 *                                           empty - same cold-cache safety net as above.
+	 * @return array  list of array( 'name' => string, 'value' => string|null, 'additional_info' => string|null )
+	 */
+	public static function resolveGradedConditionDescriptors( array $descriptors_for_condition, array $profile_details, array $legacy_name_ids = array() ) {
+		$entries = array();
+
+		if ( empty( $descriptors_for_condition ) ) {
+			// no live answer - fall back to the historical, unvalidated literals
+			foreach ( array(
+				'professional_grader' => null, // Value
+				'grade'                => null, // Value
+			) as $field => $unused ) {
+				if ( isset( $legacy_name_ids[ $field ] ) && ! empty( $profile_details[ $field ] ) ) {
+					$entries[] = array( 'name' => (string) $legacy_name_ids[ $field ], 'value' => $profile_details[ $field ], 'additional_info' => null );
+				}
+			}
+			if ( isset( $legacy_name_ids['certification_number'] ) && ! empty( $profile_details['certification_number'] ) ) {
+				$entries[] = array( 'name' => (string) $legacy_name_ids['certification_number'], 'value' => null, 'additional_info' => $profile_details['certification_number'] );
+			}
+			return $entries;
+		}
+
+		foreach ( $descriptors_for_condition as $descriptor_id => $spec ) {
+			$descriptor_id = (string) $descriptor_id;
+			$name = isset( $spec['name'] ) ? $spec['name'] : '';
+			$mode = isset( $spec['mode'] ) ? $spec['mode'] : '';
+
+			// 3.8.18 - by descriptor id first, name only for unknown ids: eBay localizes the names
+			// (EBAY_DE "Bewertungsexperte"/"Bewertung"), see EbayCategoriesModel::getGradedDescriptorProfileField()
+			$profile_field = EbayCategoriesModel::getGradedDescriptorProfileField( $descriptor_id, $name );
+			if ( $profile_field === null ) {
+				self::logDescriptorResolution( 'resolveGradedConditionDescriptors(): descriptor '. $descriptor_id .' ('. $name .') does not match a known profile field - skipping.' );
+				continue;
+			}
+
+			$profile_value = isset( $profile_details[ $profile_field ] ) ? $profile_details[ $profile_field ] : null;
+
+			if ( $mode === 'FREE_TEXT' ) {
+				if ( ! empty( $profile_value ) ) {
+					$entries[] = array( 'name' => $descriptor_id, 'value' => null, 'additional_info' => $profile_value );
+				}
+				continue;
+			}
+
+			if ( $mode === 'SELECTION_ONLY' ) {
+				$values = isset( $spec['values'] ) && is_array( $spec['values'] ) ? $spec['values'] : array();
+				$value_constraints = isset( $spec['value_constraints'] ) && is_array( $spec['value_constraints'] ) ? $spec['value_constraints'] : array();
+				if ( $profile_field === 'numerical_grade' && empty( $values ) ) {
+					// 3.8.18 - eBay listed descriptor 4 without values: validate against the built-in list,
+					// 3.8.21 - but only where its (EBAY_US) ids are the marketplace's ids - not on EBAY_GB
+					$letter_values = array();
+					foreach ( $descriptors_for_condition as $other_id => $other_spec ) {
+						if ( EbayCategoriesModel::getGradedDescriptorProfileField( $other_id, $other_spec['name'] ?? '' ) === 'grade' ) {
+							$letter_values = isset( $other_spec['values'] ) && is_array( $other_spec['values'] ) ? $other_spec['values'] : array();
+						}
+					}
+					if ( EbayCategoriesModel::coinNumericalGradeStaticFieldFits( $letter_values ) ) {
+						$static = EbayCategoriesModel::getCoinNumericalGradeStaticField();
+						$values = $static['values']; $value_constraints = $static['value_constraints'];
+					}
+				}
+				if ( $profile_value !== null && $profile_value !== '' && isset( $values[ $profile_value ] ) ) {
+					// 3.8.18 - per-value constraints (coin Numerical grade 65 only with Letter grade MS/PR):
+					// a value whose required companion value is not chosen is not sent
+					$mismatch = self::conditionDescriptorValueMismatch( (string) $profile_value, $value_constraints, $descriptors_for_condition, $profile_details );
+					if ( $mismatch !== null ) {
+						self::logDescriptorResolution( 'resolveGradedConditionDescriptors(): descriptor '. $descriptor_id .' ('. $name .') value '. $profile_value .' requires descriptor '. $mismatch .' to be one of its allowed values - sending no descriptor '. $descriptor_id .' instead of an invalid combination.' );
+						continue;
+					}
+					$entries[] = array( 'name' => $descriptor_id, 'value' => (string) $profile_value, 'additional_info' => null );
+				} else {
+					self::logDescriptorResolution( 'resolveGradedConditionDescriptors(): descriptor '. $descriptor_id .' ('. $name .') is SELECTION_ONLY but the stored '. $profile_field .' ('. var_export( $profile_value, true ) .') is not one of its live enum values - sending no descriptor for this item instead of an invalid one.' );
+				}
+				continue;
+			}
+
+			self::logDescriptorResolution( 'resolveGradedConditionDescriptors(): descriptor '. $descriptor_id .' ('. $name .') has an unmeasured mode ('. var_export( $mode, true ) .') - skipping.' );
+		}
+
+		return $entries;
+	} // resolveGradedConditionDescriptors()
+
+	/**
+	 * 3.8.18 - check one chosen descriptor value against its per-value constraints
+	 * (parseConditionDescriptors() 'value_constraints'). Pure.
+	 *
+	 * @param string $value_id
+	 * @param array  $value_constraints          array( value_id => array( other_descriptor_id => allowed value ids ) )
+	 * @param array  $descriptors_for_condition  to find which profile field feeds the other descriptor
+	 * @param array  $profile_details
+	 * @return string|null  the other descriptor id that is not satisfied, or null when the value is fine
+	 */
+	private static function conditionDescriptorValueMismatch( $value_id, array $value_constraints, array $descriptors_for_condition, array $profile_details ) {
+		if ( empty( $value_constraints[ $value_id ] ) || ! is_array( $value_constraints[ $value_id ] ) ) {
+			return null;
+		}
+		foreach ( $value_constraints[ $value_id ] as $other_id => $allowed ) {
+			$other_id   = (string) $other_id;
+			$other_name = isset( $descriptors_for_condition[ $other_id ]['name'] ) ? $descriptors_for_condition[ $other_id ]['name'] : '';
+			$other_field = EbayCategoriesModel::getGradedDescriptorProfileField( $other_id, $other_name );
+			$other_value = $other_field && isset( $profile_details[ $other_field ] ) ? (string) $profile_details[ $other_field ] : '';
+			if ( $other_value === '' || ! in_array( $other_value, array_map( 'strval', (array) $allowed ), true ) ) {
+				return $other_id;
+			}
+		}
+		return null;
+	}
 
 
 	// schedule listing
@@ -1226,13 +1645,16 @@ class ItemBuilderModel extends WPL_Model {
 				// $InternationalShippingServiceOptions->setShipToLocation( $opt['location'] );
 				if ( is_array( $opt['location'] ) ) {
 					foreach ( $opt['location'] as $location ) {
+						if ( '' === trim( (string) $location ) ) continue;   // #77911
 						$InternationalShippingServiceOptions->addShipToLocation( $location );
 					}
 				} else {
 					$InternationalShippingServiceOptions->setShipToLocation( $opt['location'] );
 				}
 
-				$InternationalShippingServiceOptions->setShipToLocation( $opt['location'] );
+				// #77911: the unconditional setShipToLocation() that stood here overwrote the
+				// array branch above with the raw list (including any empty element).
+				// It was a verbatim repeat of the else-branch, so dropping it is a no-op for scalars.
 
 				// set shipping costs for flat services
 				if ( $isFlatInt ) {
@@ -1371,6 +1793,7 @@ class ItemBuilderModel extends WPL_Model {
 		// ShipToLocations
 		if ( is_array( $ShipToLocations = maybe_unserialize( $this->profile_details['ShipToLocations'] ?? false ) ) ) {
 			foreach ( $ShipToLocations as $location ) {
+				if ( '' === trim( (string) $location ) ) continue;   // #77911
 				$this->item->addShipToLocations( $location );
 			}
 		}
@@ -1378,6 +1801,7 @@ class ItemBuilderModel extends WPL_Model {
 		// ExcludeShipToLocations
 		if ( is_array( $ExcludeShipToLocations = maybe_unserialize( $this->profile_details['ExcludeShipToLocations'] ?? false ) ) ) {
 			foreach ( $ExcludeShipToLocations as $location ) {
+				if ( '' === trim( (string) $location ) ) continue;   // #77911
 				$shippingDetails->addExcludeShipToLocation( $location );
 			}
 		}
@@ -1888,7 +2312,9 @@ class ItemBuilderModel extends WPL_Model {
 				$hazmat->setPictograms( $pictograms_type );
 			}
 
-			$hazmat->setSignalWord( $signalword );
+			if ( !empty($signalword) ) {
+				$hazmat->setSignalWord( $signalword );
+			}
 
 			if ( !empty($statements) ) {
 				$hazmat->setStatements( $statements_type );
@@ -1978,9 +2404,20 @@ class ItemBuilderModel extends WPL_Model {
 		}
 
 		if ( $component || $pictograms || $statements ) {
-			$safety->setComponent( $component );
-			$safety->setPictograms( $pictograms_type );
-			$safety->setStatements( $statements_type );
+			// Every setter that fires emits an element, even for '' - EbatNs_Client serializes with
+			// preserveNull = true, so an assigned-but-empty container becomes <Element></Element>.
+			// Only send what the seller actually filled in. #74542
+			if ( !empty( $component ) ) {
+				$safety->setComponent( $component );
+			}
+
+			if ( !empty( $pictograms ) ) {
+				$safety->setPictograms( $pictograms_type );
+			}
+
+			if ( !empty( $statements ) ) {
+				$safety->setStatements( $statements_type );
+			}
 
 			return $safety;
 		}
@@ -2022,6 +2459,39 @@ class ItemBuilderModel extends WPL_Model {
 
 		$this->item->setRegulatory( $regulatory );
 	}
+
+    /**
+     * The one place that turns a WooCommerce variation attribute into the name/value pair eBay is
+     * sent: profile attribute mapping, translation, the wple_variation_attribute_* filters, size
+     * map, URL-decode. Pictures must use exactly the value VariationSpecifics and
+     * VariationSpecificsSet carry - a changed value ('10' vs 'US 10') that reaches only some of
+     * them gives eBay 21916664 "Variation Specifics Mismatch" (#78313).
+     *
+     * @return array|null array( $name, $value ) or null if the attribute is excluded by the profile
+     */
+    public function resolveVariationAttribute( $name, $value, $var, $excluded_attributes, $specifics_map ) {
+        if ( in_array( $name, $excluded_attributes ) ) return null;
+
+        if ( !isset( $this->profile_details['enable_attribute_mapping'] ) || $this->profile_details['enable_attribute_mapping'] ) {
+            foreach ( (array) $specifics_map as $spec ) {
+                if ( $name == $spec['attribute'] ) {
+                    $name = $spec['name'];
+                }
+            }
+        }
+
+        $name  = WPLE_TranslationHelper::translateText( $name, $this->account_id );
+        $value = WPLE_TranslationHelper::translateText( $value, $this->account_id );
+
+        $name  = apply_filters( 'wple_variation_attribute_name', $name, $var, $this );
+        $value = apply_filters( 'wple_variation_attribute_value', $value, $name, $var, $this );
+        $value = $this->processSizeMapReplacements( $name, $value, $this->profile_details );
+
+        // Decode URL-encoded values (fixes issue with %c2%b2 encoding of ² character) #72430
+        $value = rawurldecode( $value );
+
+        return array( $name, $value );
+    }
 
     private function processSizeMapReplacements( $attr_name, $attr_value, $profile_details ) {
         if ( empty( $profile_details['sizemap_field'] ) ) {
@@ -2163,6 +2633,8 @@ class ItemBuilderModel extends WPL_Model {
 
         $profile_excluded_attributes = $this->getProfileExcludedAttributes( $this->listing );
 
+        $on_ebay = $this->getVariationsOnEbay();
+
         // loop each combination
         foreach ($variations as $var) {
             $newvar = new VariationType();
@@ -2209,6 +2681,8 @@ class ItemBuilderModel extends WPL_Model {
             }
 
             if ( $newvar->getQuantity() < 0 ) $newvar->setQuantity(0); // prevent error for negative qty
+
+            $newvar->setQuantity( $this->getVariationQuantityWithoutNumber( $newvar->getQuantity(), $var, $on_ebay ) );
 
             // handle sku
             if ( $var['sku'] != '' ) {
@@ -2504,11 +2978,22 @@ class ItemBuilderModel extends WPL_Model {
             // Decode URL-encoded values (fixes issue with %c2%b2 encoding of ² character) #72430
             $VariationValue = rawurldecode( $VariationValue );
 
+            // use the same (mapped / size-mapped / filtered) value the VariationSpecifics and the
+            // VariationSpecificsSet carry, or the picture set no longer matches (#78313)
+            foreach ( $var['variation_attributes'] as $attr_name => $attr_value ) {
+                $resolved = $this->resolveVariationAttribute( $attr_name, $attr_value, $var, $profile_excluded_attributes, $specifics_map );
+                if ( $resolved && $resolved[0] === $VariationNameForPictures ) { $VariationValue = $resolved[1]; break; }
+            }
+
             if ( in_array( $VariationValue, (array)$VariationValuesForPictures ) ) {
 
                 $image_url = wple_encode_url( $var['image'] );
                 // $image_url = $this->removeHttpsFromUrl( $image_url );
 
+
+                // self hosted (Upload to EPS off): below 500 px eBay gets an enlarged copy, like the main image
+                if ( empty( $with_additional_images ) )
+                    $image_url = WPLE_SmallPictureHelper::maybeEnlarge( $image_url );
 
                 if ( ! $image_url ) continue;
                 if ( $image_url == $this->item->getPictureDetails()->PictureURL[0] ) {
@@ -2520,91 +3005,27 @@ class ItemBuilderModel extends WPL_Model {
                 $VariationSpecificPictureSet->setVariationSpecificValue( $VariationValue );
                 $VariationSpecificPictureSet->addPictureURL( $image_url );
 
-                // check for additional variation images (WooCommerce Additional Variation Images Addon,
-                // or WooCommerce's native variation gallery since WC 11.1 #78119 - skipped when WooThumbs
-                // is active, because its block below already reads the native gallery)
-                $additional_var_images = ProductWrapper::getAdditionalVariationImageIDs( $var['post_id'], ! class_exists( 'Iconic_WooThumbs' ) );
+                // additional pictures for this variation value: every variation gallery source in one
+                // place (AVI extension, WooThumbs, RTWPVG, WooCommerce's native variation gallery) #74509 #78119
+                // eBay accepts at most 12 pictures per VariationSpecificValue - the variation image above
+                // is the first of them. Each picture follows the class of the main image (EPS or self
+                // hosted, never mixed #77821); self hosted ones below 500 px go out enlarged.
+                $max_pictures = max( 1, intval( apply_filters( 'wple_max_pictures_per_variation_value', 12 ) ) );
+                $gallery_urls = ProductWrapper::getVariationGalleryImageURLs( $var['post_id'], array( wple_encode_url( $var['image'] ) ), $max_pictures - 1 );
 
-                if ( is_array( $additional_var_images ) ) {
-                    foreach ( $additional_var_images as $attachment_id ) {
+                foreach ( $gallery_urls as $gallery_url ) {
+                    WPLE()->logger->info( "found additional variation image: ".$gallery_url );
 
-                        // get URL from attachment ID
-                        $size = get_option( 'wplister_default_image_size', 'full' );
-                        $large_image_url = wp_get_attachment_image_src( $attachment_id, $size );
-                        $image_url = wple_encode_url( $large_image_url[0] );
-                        WPLE()->logger->info( "found additional variation image: ".$image_url );
-
-                        // upload variation images if enabled
-                        if ( $with_additional_images )
-                            $image_url = $this->pictureUrlForListing( $image_url );
-
-                        // add variation image to picture set
-	                        if ( $image_url ) {
-		                        $VariationSpecificPictureSet->addPictureURL( $image_url );
-	                        }
-                        WPLE()->logger->info( "added additional variation image: ".$image_url );
-                    }
-                }
-
-                // Check for WooThumbs images
-                if ( class_exists( 'Iconic_WooThumbs' ) ) {
-                    $additional_var_images = get_post_meta( $var['post_id'], 'variation_image_gallery', true );
-                    $additional_var_images = empty($additional_var_images) ? false : explode( ',', $additional_var_images );
-
-                    // Woothumbs switched to using the core WC_Product::get_gallery_image_ids() method
-                    if ( !$additional_var_images ) {
-                        $variation = wc_get_product( $var['post_id'] );
-                        $additional_var_images = $variation ? $variation->get_gallery_image_ids() : array();
+                    $local_gallery_url = $gallery_url;
+                    $gallery_url       = $this->pictureUrlForListing( $gallery_url );
+                    if ( ! $gallery_url ) {
+                        // was a silent skip - the log then only showed "found", never the failure #77855
+                        WPLE()->logger->error( "additional variation image NOT added, EPS upload failed: $local_gallery_url ($VariationValue)" );
+                        continue;
                     }
 
-                    if ( is_array( $additional_var_images ) ) {
-                        foreach ( $additional_var_images as $attachment_id ) {
-
-                            // get URL from attachment ID
-                            $size = get_option( 'wplister_default_image_size', 'full' );
-                            $large_image_url = wp_get_attachment_image_src( $attachment_id, $size );
-                            $image_url = wple_encode_url( $large_image_url[0] );
-                            WPLE()->logger->info( "found additional variation image: ".$image_url );
-
-                            // upload variation images if enabled
-                            if ( $with_additional_images )
-                                $image_url = $this->pictureUrlForListing( $image_url );
-
-                            // add variation image to picture set
-	                        if ( $image_url ) {
-		                        $VariationSpecificPictureSet->addPictureURL( $image_url );
-		                        WPLE()->logger->info( "added additional variation image: ".$image_url );
-	                        }
-
-                        }
-                    }
-                }
-
-                // Check for Woo Product Variation Gallery
-                if ( class_exists( 'WooProductVariationGallery' ) ) {
-                    $additional_var_images = get_post_meta( $var['post_id'], 'rtwpvg_images', true );
-
-                    if ( is_array( $additional_var_images ) ) {
-                        foreach ( $additional_var_images as $attachment_id ) {
-
-                            // get URL from attachment ID
-                            $size = get_option( 'wplister_default_image_size', 'full' );
-                            $large_image_url = wp_get_attachment_image_src( $attachment_id, $size );
-                            $image_url = wple_encode_url( $large_image_url[0] );
-                            WPLE()->logger->info( "found additional variation image: ".$image_url );
-
-                            // upload variation images if enabled
-                            if ( $with_additional_images )
-                                $image_url = $this->pictureUrlForListing( $image_url );
-
-							if ( $image_url ) {
-								// add variation image to picture set
-								$VariationSpecificPictureSet->addPictureURL( $image_url );
-								WPLE()->logger->info( "added additional variation image: ".$image_url );
-							}
-
-                        }
-                    }
+                    $VariationSpecificPictureSet->addPictureURL( $gallery_url );
+                    WPLE()->logger->info( "added additional variation image: ".$gallery_url );
                 }
 
                 // only list variation images if enabled
@@ -2794,6 +3215,7 @@ class ItemBuilderModel extends WPL_Model {
 
         $this->variationAttributes = array();
         $total_stock = 0;
+        $unknown = false;
         $variation_prices = array();
 
         // find default variation
@@ -2809,15 +3231,19 @@ class ItemBuilderModel extends WPL_Model {
 	        }
 
 	        // count total stock
-	        $total_stock += $var['stock'];
+	        $quantity     = $this->is_revise ? ListingsModel::getQuantityWithoutNumber( intval( $var['stock'] ), $var['post_id'], array() ) : $var['stock'];
+	        $unknown      = $unknown || null === $quantity;
+	        $total_stock += (int) $quantity;
 
 	        // collect prices from filtered variations (excludes hidden variations)
 	        $variation_prices[] = $var['price'];
         }
 
         // list accumulated stock quantity if not set in profile
-        if ( ! $this->item->Quantity )
-        	$this->item->Quantity = $total_stock;
+        if ( ! $this->item->Quantity ) {
+        	$this->item->Quantity = $unknown ? null : $total_stock;
+        	if ( $unknown ) $this->StockWithoutNumber = true;
+        }
 
         /**
          * Set the product's price from filtered variations.
@@ -2977,6 +3403,12 @@ class ItemBuilderModel extends WPL_Model {
 	        	    if ( isset($var['sold']) && ( intval($var['sold']) == 0 ) && $delete_unsold ) {
 	        	        $newvar->setDelete( true );
 	        	        WPLE()->logger->info('setDelete(true) - sold qty: '.$var['sold']);
+	        	    } elseif ( isset($var['sold']) && intval($var['sold']) > 0 && apply_filters( 'wple_keep_sold_deleted_variations_at_zero', true, $var ) ) {
+	        	        // eBay refuses to delete a variation with sales. Leaving it out of the request
+	        	        // also drops its values from VariationSpecificsSet below, which eBay rejects
+	        	        // with 21916664 "Variation Specifics Mismatch" (#78318). Send it at quantity 0
+	        	        // instead: eBay hides it (warning 21916620) and keeps the sales history.
+	        	        WPLE()->logger->info('sold variation removed in WooCommerce - keeping it on eBay at quantity 0. SKU: '.$var['sku'].' - sold qty: '.$var['sold']);
 	        	    } else {
 	        	        // It doesn't make sense to continue if this variation cannot be deleted
 	        	        continue;
@@ -3064,6 +3496,395 @@ class ItemBuilderModel extends WPL_Model {
 
     	return $item;
 	} // fixDeletedVariations()
+
+
+	// detect a renamed Variation Specific (axis) name - e.g. after a profile's item-specifics
+	// mapping changes - and tell eBay about it via Variations.ModifyNameList, instead of
+	// silently creating a new axis while checkItem() stamps the old, now-empty one with the
+	// "does not apply" placeholder (#77165, #77937). Source for the OLD name is the locally
+	// cached, eBay-confirmed state ($listing_item['variations'], written by mapItemDetailToDB()
+	// after GetItem) - never the local product definition, or the delta would never be empty.
+	// called from ListingsModel::reviseItem() / relistItem()
+    function fixRenamedVariationAxis( $item, $listing_item ) {
+
+        $cached_variations = maybe_unserialize( $listing_item['variations'] );
+        if ( empty( $cached_variations ) ) return $item;
+
+        // do nothing if this is not a variable item, or if there is nothing to compare against.
+        // NOTE: these EbatNs classes only define __get(), not __isset() - so empty()/isset() on
+        // $item->Variations->Variation always reads as "not set" no matter its real content.
+        // Negate a plain read instead, same pattern checkIfVariationExistsInItem() relies on.
+        if ( ! is_object( $item->Variations ) || ! $item->Variations->Variation ) return $item;
+
+        // index the new (about to be sent) variations by SKU
+        $new_attrs_by_sku = array();
+        foreach ( $item->Variations->Variation as $Variation ) {
+            if ( ! $Variation->SKU ) continue; // can't match reliably without a stable SKU
+            $attrs = array();
+            if ( $Variation->VariationSpecifics && $Variation->VariationSpecifics->NameValueList ) {
+                foreach ( $Variation->VariationSpecifics->NameValueList as $spec ) {
+                    if ( $spec->Name == 'MPN' ) continue; // virtual Item Specific, not a real axis
+                    $attrs[ $spec->Name ] = $spec->Value;
+                }
+            }
+            $new_attrs_by_sku[ $Variation->SKU ] = $attrs;
+        }
+        if ( empty( $new_attrs_by_sku ) ) return $item;
+
+        // for every cached (= eBay-confirmed) variation matched by SKU, diff the axis names.
+        // collect old_name => [ new_name => true ] candidates; only an unambiguous 1-for-1
+        // rename (same SKU, same value, exactly one name added + one name removed) is handled -
+        // anything else is left alone, which is today's (safe) behaviour.
+        $candidates = array();
+        foreach ( $cached_variations as $var ) {
+            $sku = isset( $var['sku'] ) ? $var['sku'] : '';
+            if ( $sku === '' || ! isset( $new_attrs_by_sku[ $sku ] ) ) continue;
+
+            $old_attrs = is_array( $var['variation_attributes'] ) ? $var['variation_attributes'] : array();
+            unset( $old_attrs['MPN'] );
+            $new_attrs = $new_attrs_by_sku[ $sku ];
+
+            $removed = array_values( array_diff( array_keys( $old_attrs ), array_keys( $new_attrs ) ) );
+            $added   = array_values( array_diff( array_keys( $new_attrs ), array_keys( $old_attrs ) ) );
+
+            if ( empty( $removed ) && empty( $added ) ) continue; // axis names unchanged for this SKU
+
+            if ( count( $removed ) !== 1 || count( $added ) !== 1 ) continue; // ambiguous, don't guess
+
+            $old_name = $removed[0];
+            $new_name = $added[0];
+
+            // the value may change together with the name (eBay "Helmet Size = XXL" -> Woo
+            // "Size = 2XL", same SKU, #78287). Before, a changed value meant "no rename", so no
+            // ModifyNameList was sent at all and eBay rejected the revise (21916664 + 21916587).
+            // The ambiguity checks below (one old name -> exactly one new name across ALL matched
+            // SKUs, and vice versa) still decide whether this counts as a rename.
+            if ( (string) $old_attrs[ $old_name ] !== (string) $new_attrs[ $new_name ] ) {
+                WPLE()->logger->info( "fixRenamedVariationAxis: SKU $sku: '$old_name' -> '$new_name' with a changed value ('" . $old_attrs[ $old_name ] . "' -> '" . $new_attrs[ $new_name ] . "')" );
+            }
+
+            $candidates[ $old_name ][ $new_name ] = true;
+        }
+
+        if ( empty( $candidates ) ) return $item;
+
+        // drop any old_name that mapped to more than one new_name across different SKUs, and
+        // any new_name that more than one old_name claims - both are ambiguous, never guess
+        $pairs           = array();
+        $claimed_by_name = array();
+        foreach ( $candidates as $old_name => $new_names ) {
+            if ( count( $new_names ) !== 1 ) {
+                WPLE()->logger->info( "fixRenamedVariationAxis: ambiguous rename source '$old_name', skipping ModifyNameList" );
+                continue;
+            }
+            $new_name                      = key( $new_names );
+            $pairs[ $old_name ]             = $new_name;
+            $claimed_by_name[ $new_name ][] = $old_name;
+        }
+        foreach ( $claimed_by_name as $new_name => $old_names ) {
+            if ( count( $old_names ) > 1 ) {
+                WPLE()->logger->info( "fixRenamedVariationAxis: ambiguous rename target '$new_name', skipping ModifyNameList" );
+                foreach ( $old_names as $old_name ) unset( $pairs[ $old_name ] );
+            }
+        }
+
+        if ( empty( $pairs ) ) return $item;
+
+        $ModifyNameList = new ModifyNameArrayType();
+        foreach ( $pairs as $old_name => $new_name ) {
+            WPLE()->logger->info( "fixRenamedVariationAxis: detected renamed variation axis '$old_name' -> '$new_name'" );
+            $ModifyName = new ModifyNameType();
+            $ModifyName->setName( $old_name );
+            $ModifyName->setNewName( $new_name );
+            $ModifyNameList->addModifyName( $ModifyName );
+        }
+        $item->Variations->setModifyNameList( $ModifyNameList );
+
+        // eBay applies ModifyNameList first, so the rest of the request must already use the NEW
+        // name. fixDeletedVariations() runs before this and copies variations that are gone from
+        // WooCommerce (Delete / quantity 0) from the cache - with the OLD name, also into the
+        // VariationSpecificsSet. Left like that, eBay sees the new name twice and rejects the
+        // revise with 21916581 "Duplicate names in variation specifics" (#78287, listing 1071).
+        $this->renameVariationAxisInItem( $item, $pairs );
+
+        return $item;
+	} // fixRenamedVariationAxis()
+
+
+	// rewrite old => new axis names in every Variation, the VariationSpecificsSet (merging the
+	// values when both names are present) and Pictures.VariationSpecificName (#78287)
+    function renameVariationAxisInItem( $item, $pairs ) {
+
+        foreach ( $item->Variations->Variation as $Variation ) {
+            if ( ! $Variation->VariationSpecifics || ! $Variation->VariationSpecifics->NameValueList ) continue;
+            foreach ( $Variation->VariationSpecifics->NameValueList as $spec ) {
+                if ( isset( $pairs[ $spec->Name ] ) ) $spec->setName( $pairs[ $spec->Name ] );
+            }
+        }
+
+        $Set = $item->Variations->VariationSpecificsSet;
+        if ( $Set && $Set->NameValueList ) {
+            $by_name = array();   // name => [ values ] in first-seen order
+            foreach ( $Set->NameValueList as $nv ) {
+                $name = isset( $pairs[ $nv->Name ] ) ? $pairs[ $nv->Name ] : $nv->Name;
+                if ( ! isset( $by_name[ $name ] ) ) $by_name[ $name ] = array();
+                $values = $nv->Value;
+                if ( ! is_array( $values ) ) $values = ( $values === null || $values === '' ) ? array() : array( $values );
+                foreach ( $values as $value ) {
+                    if ( ! in_array( (string) $value, $by_name[ $name ], true ) ) $by_name[ $name ][] = (string) $value;
+                }
+            }
+            $NewSet = new NameValueListArrayType();
+            foreach ( $by_name as $name => $values ) {
+                $nv = new NameValueListType();
+                $nv->setName( $name );
+                foreach ( $values as $value ) $nv->addValue( $value );
+                $NewSet->addNameValueList( $nv );
+            }
+            $item->Variations->setVariationSpecificsSet( $NewSet );
+        }
+
+        $Pictures = $item->Variations->Pictures;
+        if ( $Pictures ) {
+            foreach ( ( is_array( $Pictures ) ? $Pictures : array( $Pictures ) ) as $Picture ) {
+                if ( is_object( $Picture ) && isset( $pairs[ $Picture->VariationSpecificName ] ) ) {
+                    $Picture->setVariationSpecificName( $pairs[ $Picture->VariationSpecificName ] );
+                }
+            }
+        }
+
+        return $item;
+	} // renameVariationAxisInItem()
+
+
+	// keep MPN as a variation specific if eBay already has it on this listing (#77937).
+	// Before 3.8.5 (f9ccab088, #72237) WPLE always sent MPN in VariationSpecifics when a variation
+	// had _ebay_mpn or the profile used "SKU as MPN". Since 3.8.5 it only does so when the MPN
+	// setting is "Yes" (the default is "Hide for variations"), so a revise of a listing created
+	// earlier drops the MPN name - and eBay rejects that on a listing with sales (21916664 /
+	// 21916585). Source of truth is the cached, eBay-confirmed state ($listing_item['variations'],
+	// written by mapItemDetailToDB() after GetItem). Nothing is removed or renamed here, only the
+	// MPN that eBay already holds is sent again, per SKU (or per matching attributes).
+	// called from ListingsModel::reviseItem()
+    function keepCachedMpnVariationSpecific( $item, $listing_item ) {
+
+        $cached_variations = maybe_unserialize( $listing_item['variations'] );
+        if ( empty( $cached_variations ) || ! is_array( $cached_variations ) ) return $item;
+
+        // see fixRenamedVariationAxis(): EbatNs has no __isset(), so read plainly
+        if ( ! is_object( $item->Variations ) || ! $item->Variations->Variation ) return $item;
+
+        // does eBay hold MPN as a variation specific on this listing?
+        $cached_mpn_by_sku = array();
+        $cached_with_mpn   = array();
+        foreach ( $cached_variations as $var ) {
+            $attrs = ( isset( $var['variation_attributes'] ) && is_array( $var['variation_attributes'] ) ) ? $var['variation_attributes'] : array();
+            if ( ! isset( $attrs['MPN'] ) || $attrs['MPN'] === '' ) continue;
+            $cached_with_mpn[] = $attrs;
+            if ( ! empty( $var['sku'] ) ) $cached_mpn_by_sku[ $var['sku'] ] = $attrs['MPN'];
+        }
+        if ( empty( $cached_with_mpn ) ) return $item;
+
+        // NOTE (#78313, beta9): beta7 skipped this when "Hide MPN for variations" was set and the
+        // listing had no sales. That was wrong for listings where eBay already holds MPN on the
+        // existing variations: eBay does not allow a variation to lose a variation specific name
+        // (21916664 / 21916585), sales or not. So whenever eBay
+        // holds MPN on this listing, it is sent again, independent of the Hide setting.
+
+        // does eBay's MPN follow the SKU on every cached variation? Then a variation eBay doesn't
+        // hold yet (e.g. a size that was at quantity 0) gets its own SKU too, not "Does not apply" (#78313)
+        $mpn_follows_sku = ! empty( $cached_mpn_by_sku );
+        foreach ( $cached_mpn_by_sku as $cached_sku => $cached_mpn ) {
+            if ( (string) $cached_sku !== (string) $cached_mpn ) { $mpn_follows_sku = false; break; }
+        }
+
+        $DoesNotApplyText = '';
+        $mpn_values       = array();
+        $restored         = 0;
+
+        foreach ( $item->Variations->Variation as $Variation ) {
+
+            $other_specs = array();
+            $mpn         = null;
+            if ( $Variation->VariationSpecifics && $Variation->VariationSpecifics->NameValueList ) {
+                foreach ( $Variation->VariationSpecifics->NameValueList as $spec ) {
+                    if ( $spec->Name == 'MPN' ) $mpn = $spec->Value;
+                    else $other_specs[ $spec->Name ] = $spec->Value;
+                }
+            }
+
+            if ( $mpn === null ) {
+                // 1. same SKU on eBay
+                if ( $Variation->SKU && isset( $cached_mpn_by_sku[ $Variation->SKU ] ) ) {
+                    $mpn = $cached_mpn_by_sku[ $Variation->SKU ];
+                }
+                // 2. no SKU match - same (non-MPN) attributes on eBay
+                if ( $mpn === null && ! empty( $other_specs ) ) {
+                    foreach ( $cached_with_mpn as $attrs ) {
+                        $cached_other = $attrs;
+                        unset( $cached_other['MPN'] );
+                        if ( $cached_other == $other_specs ) { $mpn = $attrs['MPN']; break; }
+                    }
+                }
+                // 3. a variation eBay doesn't have yet - every variation needs the MPN name (21916587)
+                if ( $mpn === null && $mpn_follows_sku && $Variation->SKU ) {
+                    $mpn = $Variation->SKU;
+                }
+                if ( $mpn === null ) {
+                    if ( $DoesNotApplyText === '' ) $DoesNotApplyText = $this->getDoesNotApplyTextForSite();
+                    $mpn = $DoesNotApplyText;
+                }
+
+                if ( ! $Variation->VariationSpecifics ) $Variation->setVariationSpecifics( new NameValueListArrayType() );
+                $NameValueList = new NameValueListType();
+                $NameValueList->setName( 'MPN' );
+                $NameValueList->setValue( $mpn );
+                $Variation->VariationSpecifics->addNameValueList( $NameValueList );
+                $restored++;
+            }
+
+            if ( ! in_array( (string) $mpn, $mpn_values, true ) ) $mpn_values[] = (string) $mpn;
+        }
+
+        if ( ! $restored ) return $item; // MPN already sent for every variation (setting "Yes")
+
+        // VariationSpecificsSet: add MPN, or complete the values of an existing MPN entry
+        if ( ! $item->Variations->VariationSpecificsSet ) {
+            $item->Variations->VariationSpecificsSet = new NameValueListArrayType();
+        }
+        $set_entry = null;
+        if ( $item->Variations->VariationSpecificsSet->NameValueList ) {
+            foreach ( $item->Variations->VariationSpecificsSet->NameValueList as $NameValueList ) {
+                if ( $NameValueList->Name == 'MPN' ) { $set_entry = $NameValueList; break; }
+            }
+        }
+        if ( ! $set_entry ) {
+            $set_entry = new NameValueListType();
+            $set_entry->setName( 'MPN' );
+            $item->Variations->VariationSpecificsSet->addNameValueList( $set_entry );
+        }
+        $existing = $set_entry->Value ? (array) $set_entry->Value : array();
+        foreach ( $mpn_values as $value ) {
+            if ( ! in_array( $value, $existing, true ) ) { $set_entry->addValue( $value ); $existing[] = $value; }
+        }
+
+        // a name can't be both an item specific and a variation specific
+        if ( $item->ItemSpecifics && $item->ItemSpecifics->NameValueList ) {
+            $kept = array();
+            foreach ( $item->ItemSpecifics->NameValueList as $NameValueList ) {
+                if ( $NameValueList->Name == 'MPN' ) continue;
+                $kept[] = $NameValueList;
+            }
+            $item->ItemSpecifics->NameValueList = $kept;
+        }
+
+        WPLE()->logger->info( "keepCachedMpnVariationSpecific: eBay holds MPN as a variation specific, sent it again for $restored variation(s)" );
+
+        return $item;
+	} // keepCachedMpnVariationSpecific()
+
+	// An existing variation (same SKU) can't change any variation specific on eBay: neither a
+	// value ('10' -> 'US 10', size map / renamed Woo term) nor drop a name (MPN under "Hide MPN for
+	// variations") - eBay answers 21916664 / 21916585 (#78313). Source of truth is the cached,
+	// eBay-confirmed state ($listing_item['variations']). For every outgoing variation whose SKU
+	// is cached, each name that eBay holds AND that the outgoing variation also carries is sent with
+	// eBay's value. Decisions on edge cases:
+	//  - variations eBay doesn't have (new SKU, or no SKU): untouched.
+	//  - a name eBay holds but the outgoing variation lacks: untouched here, except MPN which
+	//    keepCachedMpnVariationSpecific() restores; other names are an axis rename, which
+	//    fixRenamedVariationAxis() (#78287) handles - not undone here.
+	//  - a name the outgoing variation carries but eBay doesn't hold: untouched (nothing to compare).
+	//  - VariationSpecificsSet gets eBay's value added, and the replaced outgoing value removed
+	//    when no variation uses it any more; Pictures sets with the replaced value are renamed.
+	// called from ListingsModel::reviseItem(), before keepCachedMpnVariationSpecific()
+    function keepCachedVariationSpecificValues( $item, $listing_item ) {
+
+        $cached_variations = maybe_unserialize( $listing_item['variations'] );
+        if ( empty( $cached_variations ) || ! is_array( $cached_variations ) ) return $item;
+        if ( ! is_object( $item->Variations ) || ! $item->Variations->Variation ) return $item;
+
+        $cached_by_sku = array();
+        foreach ( $cached_variations as $var ) {
+            if ( empty( $var['sku'] ) || empty( $var['variation_attributes'] ) || ! is_array( $var['variation_attributes'] ) ) continue;
+            $cached_by_sku[ (string) $var['sku'] ] = $var['variation_attributes'];
+        }
+        if ( empty( $cached_by_sku ) ) return $item;
+
+        $changes = array(); // name => [ outgoing value => eBay value ]
+        $count   = 0;
+        foreach ( $item->Variations->Variation as $Variation ) {
+            if ( ! $Variation->SKU || ! isset( $cached_by_sku[ (string) $Variation->SKU ] ) ) continue;
+            if ( ! $Variation->VariationSpecifics || ! $Variation->VariationSpecifics->NameValueList ) continue;
+            $held = $cached_by_sku[ (string) $Variation->SKU ];
+            foreach ( $Variation->VariationSpecifics->NameValueList as $spec ) {
+                if ( ! isset( $held[ $spec->Name ] ) || $held[ $spec->Name ] === '' || is_array( $held[ $spec->Name ] ) ) continue;
+                $out = is_array( $spec->Value ) ? reset( $spec->Value ) : $spec->Value;
+                if ( (string) $out === (string) $held[ $spec->Name ] ) continue;
+                $changes[ $spec->Name ][ (string) $out ] = (string) $held[ $spec->Name ];
+                $spec->setValue( (string) $held[ $spec->Name ] );
+                $count++;
+            }
+        }
+        if ( ! $count ) return $item;
+
+        // values still used by some variation, per name
+        $used = array();
+        foreach ( $item->Variations->Variation as $Variation ) {
+            if ( ! $Variation->VariationSpecifics || ! $Variation->VariationSpecifics->NameValueList ) continue;
+            foreach ( $Variation->VariationSpecifics->NameValueList as $spec ) {
+                $v = is_array( $spec->Value ) ? reset( $spec->Value ) : $spec->Value;
+                $used[ $spec->Name ][ (string) $v ] = true;
+            }
+        }
+
+        $Set = $item->Variations->VariationSpecificsSet;
+        if ( $Set && $Set->NameValueList ) {
+            foreach ( $Set->NameValueList as $nv ) {
+                if ( ! isset( $changes[ $nv->Name ] ) ) continue;
+                $values = $nv->Value;
+                if ( ! is_array( $values ) ) $values = ( $values === null || $values === '' ) ? array() : array( $values );
+                $new = array();
+                foreach ( $values as $value ) {
+                    $value = (string) $value;
+                    if ( isset( $changes[ $nv->Name ][ $value ] ) && empty( $used[ $nv->Name ][ $value ] ) ) $value = $changes[ $nv->Name ][ $value ];
+                    if ( ! in_array( $value, $new, true ) ) $new[] = $value;
+                }
+                foreach ( $changes[ $nv->Name ] as $ebay_value ) {
+                    if ( ! in_array( $ebay_value, $new, true ) ) $new[] = $ebay_value;
+                }
+                $nv->setValue( $new );
+            }
+        }
+
+        $Pictures = $item->Variations->Pictures;
+        if ( $Pictures ) {
+            foreach ( ( is_array( $Pictures ) ? $Pictures : array( $Pictures ) ) as $Picture ) {
+                if ( ! is_object( $Picture ) || ! isset( $changes[ $Picture->VariationSpecificName ] ) ) continue;
+                $sets = $Picture->VariationSpecificPictureSet;
+                if ( ! $sets ) continue;
+                foreach ( ( is_array( $sets ) ? $sets : array( $sets ) ) as $PictureSet ) {
+                    $value = (string) $PictureSet->VariationSpecificValue;
+                    if ( isset( $changes[ $Picture->VariationSpecificName ][ $value ] ) && empty( $used[ $Picture->VariationSpecificName ][ $value ] ) ) {
+                        $PictureSet->setVariationSpecificValue( $changes[ $Picture->VariationSpecificName ][ $value ] );
+                    }
+                }
+            }
+        }
+
+        WPLE()->logger->info( "keepCachedVariationSpecificValues: sent the value eBay holds for $count variation specific(s) of existing SKUs" );
+
+        return $item;
+	} // keepCachedVariationSpecificValues()
+
+
+    private function getDoesNotApplyTextForSite() {
+        $text = '';
+        if ( class_exists( 'WPLE_eBaySite' ) ) {
+            $site = WPLE_eBaySite::getSiteObj( $this->site_id );
+            if ( is_object( $site ) && ! empty( $site->DoesNotApplyText ) ) $text = $site->DoesNotApplyText;
+        }
+        return $text === '' ? 'Does not apply' : $text;
+    }
 
     function checkIfVariationExistsInItem( $variation, $item ) {
         WPLE()->logger->info( 'checkIfVariationExistsInItem' );
@@ -3232,6 +4053,9 @@ class ItemBuilderModel extends WPL_Model {
 
 			if ( ! $VariationsHaveStock && ! $reviseItem && ! \ListingsModel::thisAccountUsesOutOfStockControl( $this->account_id ) ) {
 				$longMessage = __( 'None of these variations are in stock.', 'wp-lister-for-ebay' );
+				// say how to get past it
+				$longMessage .= '<br>';
+				$longMessage .= __( 'To list it anyway, do one of these: add stock to at least one variation in WooCommerce, set a custom Quantity in the listing profile, or turn on Out Of Stock Control in your eBay account preferences on eBay and then refresh the account in WP-Lister.', 'wp-lister-for-ebay' );
 				$success = false;
 			}
 
@@ -3430,6 +4254,20 @@ class ItemBuilderModel extends WPL_Model {
 			$success = false;
 		}
 
+		// #78005: a non-revise listing must never be published with an empty description - e.g.
+		// after its assigned template folder went missing. Omitting the description is only a
+		// safe fix on revise (see the guard in buildItem()); here there is no live listing to
+		// protect, so refuse to publish instead.
+		if ( ! $reviseItem ) {
+			$desc            = $item->getDescription();
+			$desc_is_empty   = trim( strip_tags( (string) $desc ) ) === ''
+				&& ! preg_match( '#<(img|iframe|video|audio|embed|object|source|svg|picture)\b#i', (string) $desc );
+			if ( $desc_is_empty ) {
+				$longMessage = __( 'The listing description is empty. This usually means the assigned template could not be found - please check your template settings.', 'wp-lister-for-ebay' );
+				$success     = false;
+			}
+		}
+
 		// remove ReservedPrice on fixed price items
 		if ( $item->getReservePrice() && $item->getListingType() == 'FixedPriceItem' ) {
 			$item->setReservePrice( null );
@@ -3493,6 +4331,11 @@ class ItemBuilderModel extends WPL_Model {
 
 		$needles = apply_filters( 'wple_size_aspect_name_needles', array(
 			'size', 'größe', 'grösse', 'taille', 'pointure', 'talla', 'taglia',
+			// eBay IT does not call a shoe size "Taglia" - the aspect is named
+			// "Numero di scarpa EU/UK/US", which carries none of the needles above and
+			// therefore walked straight past this gate (#77887: error 21920468 on a
+			// ReviseFixedPriceItem, 2026-11-05 11:16Z, category 45333 / site Italy).
+			'numero di scarpa',
 		) );
 
 		foreach ( (array) $needles as $needle ) {
@@ -3856,35 +4699,30 @@ class ItemBuilderModel extends WPL_Model {
             if ( empty ( $product_image_gallery ) )
                 $product_image_gallery = get_post_meta( $parent_id, '_product_image_gallery', true );
 
-            // check for additional variation images (WooCommerce Additional Variation Images Addon,
-            // or WooCommerce's native variation gallery since WC 11.1 #78119)
-            $additional_var_images = ProductWrapper::getAdditionalVariationImageIDs( $id );
+            // check for additional variation images - every variation gallery source in one place:
+            // AVI extension, WooThumbs, RTWPVG and WooCommerce's native variation gallery #74509 #78119
+            $variation_main_image = ProductWrapper::getImageURL( $id );
+            if ( empty( $variation_main_image ) ) $variation_main_image = $this->getProductMainImageURL( $id, $allow_https );
+            $variation_gallery    = ProductWrapper::getVariationGalleryImageURLs( $id, array( wple_encode_url( $variation_main_image ) ) );
 
-            if ( is_array( $additional_var_images ) ) {
-                // Unset the $product_image_gallery and use the additional variation images instead #44939
-                if ( apply_filters( 'wple_exclusive_split_variation_gallery', true ) ) {
-                    // clear the image gallery so the main product gallery doesn't get included in the split variation's
-                    $product_image_gallery = array();
-                    $images = array(); // #78119: native gallery URLs may already be in $images; the variation image goes first
-                } else {
-                    // merge gallery with the parent product
-                    $product_image_gallery = implode( ',', $additional_var_images) .','. $product_image_gallery;
-                }
+            if ( ! empty( $variation_gallery ) ) {
+            	// Unset the $product_image_gallery and use the additional variation images instead #44939
+            	if ( apply_filters( 'wple_exclusive_split_variation_gallery', true ) ) {
+            		// clear the image gallery so the main product gallery doesn't get included in the split variation's
+            		$product_image_gallery = array();
+            		$images = array(); // #78119: native gallery URLs may already be in $images; the variation image goes first
+            	} else {
+            		// merge gallery with the parent product
+            		$product_image_gallery = implode( ',', ProductWrapper::getVariationGalleryImageIDs( $id ) ) .','. $product_image_gallery;
+            	}
 
-                $size = get_option( 'wplister_default_image_size', 'full' );
-
-                // use the main variation image as the first/primary image
-                $images[] = ProductWrapper::getImageURL( $id );
-                foreach ( $additional_var_images as $attachment_id ) {
-
-                    // get URL from attachment ID
-
-                    $large_image_url = wp_get_attachment_image_src( $attachment_id, $size );
-                    $image_url = wple_encode_url( $large_image_url[0] );
-                    $images[] = $image_url;
-                    WPLE()->logger->info( "found additional variation image: ".$image_url );
-
-                }
+            	// use the main variation image as the first/primary image
+            	if ( $variation_main_image && ! in_array( $variation_main_image, $images ) ) $images[] = $variation_main_image;
+            	foreach ( $variation_gallery as $image_url ) {
+            		if ( in_array( $image_url, $images ) ) continue;
+            		$images[] = $image_url;
+            		WPLE()->logger->info( "found additional variation image: ".$image_url );
+            	}
             }
 		}
 

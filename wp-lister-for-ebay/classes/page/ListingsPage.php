@@ -262,21 +262,46 @@ class ListingsPage extends WPL_Page {
 	    $listings   = WPLE_ListingQueryHelper::getAllListingsFromParentID( $parent_id );
 	    $variations = ProductWrapper::getListingVariations( $parent_id );
 
-	    //if ( count( $listings ) == count( $variations ) ) {
-	    foreach ( $variations as $variation ) {
-		    foreach ( $listings as $idx => $listing ) {
-			    // insert the attributes into the listing
-			    //$listing->variations = serialize( $variation['variation_attributes'] );
-			    ListingsModel::updateListing( $listing->id, array( 'post_id' => $variation['post_id'], 'variations' => serialize( maybe_unserialize($variation['variation_attributes']) ) ) );
-			    $lm->reapplyProfileToItem( $listing->id );
-			    unset( $listings[ $idx ] );
-			    continue 2;
+	    // #77438: pair by SKU, else by the listing's own product ID and attribute set (which must agree) - never by array position.
+	    // A listing without a unique match is not touched, so a count difference no longer has to stop the others.
+	    $pairs        = ListingsModel::pairSplitListingsWithVariations( $listings, $variations );
+	    $parent       = wc_get_product( $parent_id );
+	    $parent_title = $parent ? $parent->get_title() : '';
+	    $ebay_title   = get_post_meta( $parent_id, '_ebay_title', true );
+
+	    $relinked = $retitled = $correct = $unmatched = 0;
+	    foreach ( $listings as $listing ) {
+		    if ( ! isset( $pairs[ $listing->id ] ) ) {
+			    $unmatched++;
+			    WPLE()->logger->info( 'fixSplitTitle(): listing ' . $listing->id . ' has no unique variation match - not changed' );
+			    continue;
 		    }
+		    $variation = $variations[ $pairs[ $listing->id ] ];
+		    $blob      = serialize( maybe_unserialize( $variation['variation_attributes'] ) );
+		    $stored    = ListingsModel::splitStoredAttributes( $listing->variations ); // stored once or twice serialized
+		    $relink    = intval( $listing->post_id ) !== intval( $variation['post_id'] ) || ! is_array( $stored ) || serialize( $stored ) !== $blob;
+		    $broken    = ListingsModel::splitTitleIsBroken( $listing->auction_title, $blob, $parent_title, $ebay_title );
+
+		    // a correctly linked listing whose title already names its variation stays exactly as it is
+		    if ( ! $relink && ! $broken ) {
+			    $correct++;
+			    continue;
+		    }
+		    if ( $relink ) {
+			    ListingsModel::updateListing( $listing->id, array( 'post_id' => $variation['post_id'], 'variations' => $blob ) );
+			    $relinked++;
+		    } else {
+			    $retitled++;
+		    }
+		    WPLE()->logger->info( 'fixSplitTitle(): listing ' . $listing->id . ' -> variation ' . $variation['post_id'] . ( $relink ? ' (re-linked)' : ' (title rebuilt)' ) );
+		    $lm->reapplyProfileToItem( $listing->id );
 	    }
 
-	    //}
-
-	    //wple_show_message( __( 'Selected items were archived.', 'wp-lister-for-ebay' ) );
+	    $msg = sprintf( __( 'Fix Listing Title: %1$d split listing(s), %2$d product variation(s). Re-linked: %3$d. Title rebuilt: %4$d. Already correct, not changed: %5$d.', 'wp-lister-for-ebay' ), count( $listings ), count( $variations ), $relinked, $retitled, $correct );
+	    if ( $unmatched ) {
+		    $msg .= ' ' . sprintf( __( '%d listing(s) could not be matched to a variation by SKU, product ID or attributes and were not changed.', 'wp-lister-for-ebay' ), $unmatched );
+	    }
+	    wple_show_message( $msg, ( ( $relinked + $retitled ) > 0 && ! $unmatched ) ? 'info' : 'warn', ['persistent' => true] );
     }
 
     private function resetStatus( $listing_id ) {
@@ -410,7 +435,12 @@ class ListingsPage extends WPL_Page {
         $account_id = isset( $_REQUEST['auction'] ) ? WPLE_ListingQueryHelper::getAccountID( $auction_id ) : false;
         $did_action = true;
 
-        if ( !$auction_id ) {
+        // "Prepare listing" (admin bar / product page) creates the listing row, so it has no
+        // auction ID yet - it must not be stopped by the guard below (#77868)
+        // "Fix Listing Title" works on all split listings of one parent (parent=), it has no auction ID either (#77438)
+        $actions_without_auction = array( 'wpl_prepare_single_listing', 'wple_fix_split_title' );
+
+        if ( !$auction_id && ! in_array( $this->requestAction(), $actions_without_auction, true ) ) {
             return;
         }
 
@@ -473,7 +503,8 @@ class ListingsPage extends WPL_Page {
             case 'wple_fix_split_title':
 	            check_admin_referer( 'bulk-auctions' );
 	            if ( ! current_user_can('manage_ebay_listings') ) return;
-                $this->fixSplitTitle( intval( $_REQUEST['parent'] ) );
+                $parent_id = isset( $_REQUEST['parent'] ) ? intval( $_REQUEST['parent'] ) : 0;
+                if ( $parent_id > 0 ) $this->fixSplitTitle( $parent_id );
                 break;
 
             case 'wple_reset_status':
@@ -684,7 +715,16 @@ class ListingsPage extends WPL_Page {
 	public function displayEditPage() {
 
 		// get item
-		$item = ListingsModel::getItem( intval($_REQUEST['auction']) );
+		// accept ?listing=ID as an alias for ?auction=ID (#78682)
+		$item = ListingsModel::getItem( intval( $_REQUEST['auction'] ?? $_REQUEST['listing'] ?? 0 ) );
+
+		// an old link to a deleted listing or a wrong ID: PHP 8 crashed in array_merge() below (#78682)
+		if ( ! $item ) {
+			echo '<div class="wrap"><h1>' . esc_html__( 'Edit Listing', 'wp-lister-for-ebay' ) . '</h1><div class="notice notice-error"><p>'
+				. esc_html__( 'This listing does not exist. It may have been deleted.', 'wp-lister-for-ebay' )
+				. ' <a href="' . esc_url( 'admin.php?page=' . self::ParentMenuId ) . '">' . esc_html__( 'Back to the listings', 'wp-lister-for-ebay' ) . '</a></p></div></div>';
+			return;
+		}
 
 		// unserialize details
 		$this->initEC( $item['account_id'] );
@@ -775,7 +815,9 @@ class ListingsPage extends WPL_Page {
 	        $page = sanitize_key($_REQUEST['page']);
 	        if ( isset( $_REQUEST['paged'] )) $page .= '&paged='.sanitize_key($_REQUEST['paged']);
 
-			$msg  = '<p><b>'.sprintf( __( 'Warning: There are duplicate listings for %s product(s).', 'wp-lister-for-ebay' ), sizeof($duplicateProducts) ).'</b>';
+			$dupe_count = WPLE_ListingQueryHelper::countDuplicateProducts(); // #77707: the details below stop at 1000, the count does not
+			$msg  = '<p><b>'.sprintf( __( 'Warning: There are duplicate listings for %s product(s).', 'wp-lister-for-ebay' ), $dupe_count ).'</b>';
+			$msg .= '&nbsp; <a href="admin.php?page=wplister&listing_status=duplicates" class="button button-small">'.__( 'Open the Duplicates view', 'wp-lister-for-ebay' ).'</a>';
 			$msg .= '&nbsp; <a href="#" onclick="jQuery(\'#wpl_dupe_details\').toggle()" class="button button-small">'.__( 'Show details', 'wp-lister-for-ebay' ).'</a></p>';
 			// $msg .= '<br>';
 			$msg .= '<div id="wpl_dupe_details" style="display:none"><p>';
@@ -807,7 +849,8 @@ class ListingsPage extends WPL_Page {
 
 			$account_title = wple_esc_data( WPLE_eBayAccount::getAccountTitle( $dupe->account_id ) );
 
-			$msg .= '<b>'. sprintf(__( 'Listings for <a href="%s" target="_blank">product #%d</a>', 'wp-lister-for-ebay' ), 'post.php?action=edit&post='. $dupe->post_id, $dupe->post_id ) .' ('.$account_title.'):</b>';
+			$dupe_sku = (string) get_post_meta( $dupe->post_id, '_sku', true ); // #77707
+			$msg .= '<b>'. sprintf(__( 'Listings for <a href="%s" target="_blank">product #%d</a>', 'wp-lister-for-ebay' ), 'post.php?action=edit&post='. $dupe->post_id, $dupe->post_id ) .( $dupe_sku !== '' ? ' &ndash; '.esc_html( sprintf( __( 'SKU %s', 'wp-lister-for-ebay' ), $dupe_sku ) ) : '' ).' ('.$account_title.'):</b>';
 			$msg .= '<br>';
 
 			$duplicateListings = WPLE_ListingQueryHelper::getAllListingsForProductAndAccount( $dupe->post_id, $dupe->account_id );
@@ -817,7 +860,7 @@ class ListingsPage extends WPL_Page {
 				$msg .= '<span style="color:'.$color.'">';
 				$msg .= '&nbsp;&bull;&nbsp;';
 				$msg .= ''.wple_esc_data( $listing->auction_title );
-				if ($listing->ebay_id) $msg .= ' (<a href="admin.php?page=wplister&s=110555570618" target="_blank">#'.$listing->ebay_id.'</a>)';
+				if ($listing->ebay_id) $msg .= ' (<a href="admin.php?page=wplister&s=%23'.$listing->ebay_id.'" target="_blank">#'.$listing->ebay_id.'</a>)';
 				$msg .= ' &ndash; <i>'.wple_esc_data( $listing->status ).'</i>';
 				$msg .= '<br>';
 				if ( in_array( $listing->status, array( 'prepared', 'verified', 'ended', 'sold' ) ) ) {
@@ -898,7 +941,8 @@ class ListingsPage extends WPL_Page {
 			'item'				=> $item,
 			'site_id'			=> $account ? $account->site_id : false,
 			'check_result'		=> $ibm->result,
-			'preview_html'		=> $preview_html
+			'preview_html'		=> $preview_html,
+			'enlarged_pictures'	=> $ibm->enlarged_pictures,
 		);
 		header('Content-Type: text/html; charset=utf-8');
 		$this->display( 'listings_preview', $aData );

@@ -221,7 +221,7 @@
 
 							<p>
 								<?php echo __( 'If you frequently clone your WordPress installation to a staging site, you can make WP-Lister automatically disable background updates and order creation when running on the staging site.', 'wp-lister-for-ebay' ); ?>
-								<?php echo __( 'Enter a unique part of your staging domain below to activate this feature.', 'wp-lister-for-ebay' ); ?><br>
+								<?php echo __( 'Enter a unique part of the address of your staging site below, or paste the whole address. Upper and lower case do not matter.', 'wp-lister-for-ebay' ); ?><br>
 							</p>
 							<label for="wpl-staging_site_pattern" class="text_label">
 								<?php echo __( 'Staging site pattern', 'wp-lister-for-ebay' ) ?>
@@ -233,6 +233,13 @@
 							<p class="desc" style="display: block;">
 								Example: staging.wpengine.com
 							</p>
+							<?php $wpl_staging_status = WPLE()->stagingSiteStatus(); ?>
+							<p id="wpl-staging_site_status" class="desc" style="display: block; font-weight: bold;<?php echo $wpl_staging_status['match'] ? ' color: darkred;' : ''; ?>">
+								<?php echo esc_html( $wpl_staging_status['message'] ); ?>
+							</p>
+							<?php if ( ! empty( $wpl_staging_status['answers'] ) ) : ?>
+							<p><?php echo WPLE_StagingQuestion::buttons( $wpl_staging_status['answers'] ); ?></p>
+							<?php endif; ?>
 
 						</div>
 					</div>

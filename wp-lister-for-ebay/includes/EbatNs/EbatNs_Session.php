@@ -1063,8 +1063,11 @@ class EbatNs_Session {
         // ***** END EBATNS PATCH ***** 
         break;
       case 1:
-        //$this->_setProp('ApiUrl', 'https://api.sandbox.ebay.com/ws/api.dll'); //https://api.sandbox.ebay.com/ws/api.dll
-        $this->_setProp('ApiUrl', 'https://api.sandbox.ebay.com/wsapi'); //https://api.sandbox.ebay.com/ws/api.dll
+        // /wsapi is CORRECT here: this value feeds EbatNs_Client's SOAP sender, which
+        // posts a SOAP envelope, and /wsapi is eBay's SOAP gateway. Do not "fix" this
+        // to /ws/api.dll - that is the XML gateway and belongs to the XML-style senders
+        // (callXmlStyle, callUploadSiteHostedPictures). See #77766.
+        $this->_setProp('ApiUrl', 'https://api.sandbox.ebay.com/wsapi');
         $this->_setProp('AppId', $this->_keys['test'][0] ?? '');
         $this->_setProp('DevId', $this->_keys['test'][1] ?? '');
         $this->_setProp('CertId', $this->_keys['test'][2] ?? '');

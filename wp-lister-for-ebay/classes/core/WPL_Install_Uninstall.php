@@ -88,7 +88,12 @@ class WPLister_Install {
 		WPL_WPLister::addOption( 'sandbox_enabled',		'0' );
 		
 		WPL_WPLister::addOption( 'paypal_email',		'' );
-		WPL_WPLister::addOption( 'cron_auctions',		'' );
+		// fresh install: background sync every 15 minutes (the setting's labelled default), not "manually".
+		// add_option() only adds, so an existing install keeps whatever it has. Scheduled right away so the
+		// "cron job has been disabled" self-heal warning in WPL_Setup does not fire on the first page load.
+		if ( WPL_WPLister::addOption( 'cron_auctions', 'fifteen_min' ) && ! wp_next_scheduled( 'wplister_update_auctions' ) ) {
+			wp_schedule_event( time() + 300, 'fifteen_min', 'wplister_update_auctions' );
+		}
 		WPL_WPLister::addOption( 'log_level',			'' );
 		WPL_WPLister::addOption( 'log_to_db',			'0' );
 		WPL_WPLister::addOption( 'uninstall',			'0' );
@@ -299,40 +304,28 @@ class WPLister_Install {
 }
 
 class WPLister_Uninstall {
-	
-	// TODO: when uninstalling, maybe have an option to backup and restore settings
-	
-	public function __construct( $file = false ) {
-		if ($file) register_deactivation_hook( $file, array( &$this, 'onWpDeactivatePlugin' ) );
+
+	// Deactivating the plugin deletes nothing. The data is removed by uninstall.php when the plugin is deleted.
+
+	public static function init() {
+		add_action( 'admin_notices', array( __CLASS__, 'show_data_kept_notice' ) );
 	}
-	
-	public function onWpDeactivatePlugin( $networkwide ) {
-		global $wpdb;
 
-	    // check for multisite installation
-	    if (function_exists('is_multisite') && is_multisite()) {
+	/**
+	 * Another copy of WP-Lister was deleted and uninstall.php kept the data, because this copy uses it. Shown once.
+	 */
+	public static function show_data_kept_notice() {
+		if ( ! get_option( 'wplister_uninstall_data_kept' ) || ! current_user_can( 'activate_plugins' ) ) return;
+		delete_option( 'wplister_uninstall_data_kept' );
 
-	        // check if it is a network (de)activation - if so, run the (de)activation function for each blog id
-	        if ($networkwide) {
-
-	            // Get all blog ids
-	            $blogids = $wpdb->get_col($wpdb->prepare("SELECT blog_id FROM $wpdb->blogs"));
-	            foreach ($blogids as $blog_id) {
-
-	                switch_to_blog($blog_id);
-					$this->deactivatePlugin();
-					restore_current_blog();
-	            }
-
-	        }   
-
-	    } else {
-	    	// no multisite
-			$this->deactivatePlugin();
-	    }
-
+		echo '<div class="notice notice-warning is-dismissible"><p><b>WP-Lister for eBay:</b> '
+			. esc_html__( 'You deleted another copy of this plugin. The setting "Uninstall" is on, but no data was deleted, because this copy uses the same listings, orders and settings. The data will be deleted when you delete the last copy. To keep it, set "Uninstall" to "No" in the advanced settings.', 'wp-lister-for-ebay' )
+			. '</p></div>';
 	}
-	
+
+	/**
+	 * Removes the data of the current site. Only for the buttons "Reinstall" and "Uninstall" on the network admin page.
+	 */
 	public function deactivatePlugin() {
 		global $wpdb;
 

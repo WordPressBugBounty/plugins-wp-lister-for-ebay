@@ -234,7 +234,7 @@
 		        ?>
             <tr>
                 <td><?php echo wple_esc_data( $row->getId() ); ?></td>
-                <td><?php echo wple_esc_data( $row->getAttachment()->filename ); ?></td>
+                <td><?php echo wple_esc_data( $row->getFilename() ); ?></td>
                 <td><?php echo wple_esc_data( $row->getDocumentType() ); ?></td>
                 <td><?php echo $row->getDateAdded()->format(get_option('date_format') ); ?></td>
             </tr>

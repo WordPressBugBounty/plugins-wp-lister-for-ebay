@@ -26,11 +26,19 @@ class WPL_Autoloader {
 
 		// helper
 		'WPLE_UpgradeHelper'   		=> '/classes/helper/WPLE_UpgradeHelper.php',
+		'WPLE_MissingTables'        => '/classes/helper/WPLE_MissingTables.php',
 		'WPLE_ListingQueryHelper'   => '/classes/helper/WPLE_ListingQueryHelper.php',
 		'WPLE_ValidationHelper'     => '/classes/helper/WPLE_ValidationHelper.php',
 		'WPLE_TranslationHelper'    => '/classes/helper/WPLE_TranslationHelper.php',
 		'EbayMarketplaceApi'        => '/classes/helper/EbayMarketplaceApi.php',
 		'EbayMediaApi'              => '/classes/helper/EbayMediaApi.php',
+		'WPLE_ConnectionRetry'      => '/classes/helper/WPLE_ConnectionRetry.php',
+		'WPLE_TokenHealth'          => '/classes/helper/WPLE_TokenHealth.php',
+		'WPLE_StagingQuestion'      => '/classes/helper/WPLE_StagingQuestion.php',
+		'WPLE_CreateOrdersCheck'    => '/classes/helper/WPLE_CreateOrdersCheck.php',
+		'WPLE_ScopeHealth'          => '/classes/helper/WPLE_ScopeHealth.php',
+		'WPLE_SmallPictureHelper'   => '/classes/helper/WPLE_SmallPictureHelper.php',
+		'WPLE_SecretFieldHelper'    => '/classes/helper/WPLE_SecretFieldHelper.php',
 
 		// integration
 		'ProductWrapper'   			=> '/classes/integration/ProductWrapper_woo.php',

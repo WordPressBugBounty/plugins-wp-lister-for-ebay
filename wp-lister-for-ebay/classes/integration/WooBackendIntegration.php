@@ -518,9 +518,59 @@ class WPL_WooBackendIntegration {
 	 **/
 	// add_action('manage_shop_order_posts_custom_column', 'wplister_woocommerce_custom_shop_order_columns', 3 );
 
+	/**
+	 * #77618: the "dispatch by" date eBay gives an order (HandleByTime), for the orders list.
+	 * Shown for eBay orders only; red when it has passed and the order is not marked as shipped.
+	 * Refunded, cancelled and failed orders show a dash (#78481).
+	 *
+	 * @param WC_Order|null $order
+	 */
+	public function render_dispatch_by_column( $order = null ) {
+		global $post;
+
+		if ( ! $order ) {
+			$order_id = $post ? $post->ID : false;
+			if ( ! $order_id ) return;
+			$order = wc_get_order( $order_id );
+		}
+		if ( ! $order || ! is_object( $order ) ) return;
+		if ( ! $order->get_meta( '_ebay_order_id', true ) ) return;
+
+		// #78481: skips refunded/cancelled/failed orders; also counts orders eBay has as shipped (ShippedTime)
+		$state = wple_order_dispatch_by_state( $order );
+		if ( ! $state ) {
+			echo '&ndash;';
+			return;
+		}
+
+		$date = function_exists( 'wp_date' ) ? wp_date( get_option( 'date_format' ), $state['ts'] ) : gmdate( 'Y-m-d', $state['ts'] );
+		$full = function_exists( 'wp_date' ) ? wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $state['ts'] ) : gmdate( 'Y-m-d H:i', $state['ts'] ) . ' UTC';
+		$styles = array(
+			'shipped'  => 'color:#8c8f94',
+			'overdue'  => 'color:#b32d2e;font-weight:600',
+			'due_soon' => 'color:#996800;font-weight:600',
+			'open'     => '',
+		);
+		$labels = array(
+			'shipped'  => __( 'shipped', 'wp-lister-for-ebay' ),
+			'overdue'  => __( 'overdue', 'wp-lister-for-ebay' ),
+			'due_soon' => __( 'within 24 hours', 'wp-lister-for-ebay' ),
+			'open'     => '',
+		);
+
+		echo '<span style="' . esc_attr( $styles[ $state['state'] ] ) . '" title="' . esc_attr( sprintf( __( 'eBay: dispatch by %s', 'wp-lister-for-ebay' ), $full ) ) . '">' . esc_html( $date ) . '</span>';
+		if ( $labels[ $state['state'] ] ) {
+			echo '<br><small style="' . esc_attr( $styles[ $state['state'] ] ) . '">' . esc_html( $labels[ $state['state'] ] ) . '</small>';
+		}
+	}
+
 	function wplister_woocommerce_custom_shop_order_columns( $column, $order = null ) {
 		global $post, $woocommerce;
 
+		if ( $column == 'wpl_dispatch_by' ) {
+			$this->render_dispatch_by_column( $order );
+			return;
+		}
 		if ( $column != 'wpl_order_src' ) return;
 
 		if ( $order ) {
@@ -1675,6 +1725,13 @@ class WPL_WooBackendIntegration {
 	// draw checkbox to revise item
 	function wplister_product_submitbox_revise_checkbox( $item ) {
 		global $woocommerce;
+
+		// #74553
+		if ( WPLE()->isConfirmedStagingSite() ) {
+			echo '<p><b>' . esc_html__( 'Automatic updates to eBay are off on this staging site.', 'wp-lister-for-ebay' ) . '</b> ' . esc_html__( 'Changes are sent only when you revise the listing yourself.', 'wp-lister-for-ebay' ) . '</p>';
+		} elseif ( wple_listing_excluded_from_auto_updates( $item, false ) ) {
+			echo '<p><b>' . esc_html__( 'Automatic updates to eBay are off for this product.', 'wp-lister-for-ebay' ) . '</b> ' . esc_html__( 'Changes are sent only when you revise the listing yourself.', 'wp-lister-for-ebay' ) . '</p>';
+		}
 
 		// prevent wp_kses_post() from removing the data-tip attribute
 		global $allowedposttags;
