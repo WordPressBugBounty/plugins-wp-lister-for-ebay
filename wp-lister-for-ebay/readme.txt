@@ -4,7 +4,7 @@ Tags: ebay, woocommerce, products, export
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.8.22
+Stable tag: 3.8.22.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -103,6 +103,12 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 6. Template Editor
 
 == Changelog ==
+= 3.8.22.1 - 2026-12-30 =
+* Fix: Business policies: If you clicked "Update" for an eBay account or connected it again, and eBay did not send the list of your policies, WP-Lister deleted the stored ones. Listings could then go out without the shipping policy of their profile. The stored policies are kept now, and a note tells you when eBay did not send them.
+* Fix: Business policies: If the stored list is empty, the shipping policy that is selected in the profile is sent again. Please revise listings that went out without it.
+* Fix: A business policy that is selected in a product or profile, but not in the list from eBay, stays selected when you save.
+* Please note: eBay is ending this list. If eBay no longer sends it, new policies you create on eBay do not appear in WP-Lister yet.
+
 = 3.8.22 - 2026-12-30 =
 This release brings WP-Lister Lite up to date with WP-Lister for eBay 3.8.22.
 

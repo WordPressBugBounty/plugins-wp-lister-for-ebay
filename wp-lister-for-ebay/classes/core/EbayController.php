@@ -1218,60 +1218,47 @@ class EbayController {
         $res = $this->sp->GetUserPreferences($req);
         // echo "<pre>";print_r($res);echo"</pre>";#die();
 
-        // handle response error
-        if ( !$res || 'EbatNs_ResponseError' == get_class( $res ) )
+        // no answer, or refused by eBay: nothing is known about the account
+        if ( ! is_object( $res ) || $res instanceof EbatNs_ResponseError || ! in_array( $res->getAck(), array( 'Success', 'Warning' ) ) )
             return false;
 
         $result = new stdClass();
         $result->success                  = true;
-        $result->seller_shipping_profiles = array();
-        $result->seller_payment_profiles  = array();
-        $result->seller_return_profiles   = array();
-
-        $result->SellerProfileOptedIn     = $res->SellerProfilePreferences->SellerProfileOptedIn ?? false;
         $result->OutOfStockControl        = $res->OutOfStockControlPreference;
 
-        // $profiles = $res->getSellerProfilePreferences()->getSupportedSellerProfiles()->getSupportedSellerProfile(); // can trigger Fatal Error: Call to a member function getSupportedSellerProfiles() on a non-object
-        // echo "<pre>";print_r($profiles);echo"</pre>";#die();
+        // null: eBay did not tell it. That is not "not opted in"
+        $result->SellerProfileOptedIn     = filter_var( $res->SellerProfilePreferences->SellerProfileOptedIn ?? null, FILTER_VALIDATE_BOOLEAN ) ? true : ( $this->sp->answeredFalse( 'SellerProfileOptedIn' ) ? false : null );
 
-        // if ( $result->SellerProfileOptedIn ) {
-	    if ( is_array($res->SellerProfilePreferences->SupportedSellerProfiles->SupportedSellerProfile) ) {
-		    foreach ( $res->SellerProfilePreferences->SupportedSellerProfiles->SupportedSellerProfile as $profile ) {
-			    $seller_profile = new stdClass();
-			    $seller_profile->ProfileID    = $profile->ProfileID;
-			    $seller_profile->ProfileName  = $profile->ProfileName;
-			    $seller_profile->ProfileType  = $profile->ProfileType;
-			    $seller_profile->ShortSummary = $profile->ShortSummary;
-
-			    switch ( $profile->ProfileType ) {
-				    case 'SHIPPING':
-					    $result->seller_shipping_profiles[] = $seller_profile;
-					    break;
-
-				    case 'PAYMENT':
-					    $result->seller_payment_profiles[] = $seller_profile;
-					    break;
-
-				    case 'RETURN_POLICY':
-					    $result->seller_return_profiles[] = $seller_profile;
-					    break;
-			    }
-		    }
-
-		    if ( $return_result ) return $result;
-
-		    update_option('wplister_ebay_seller_shipping_profiles', $result->seller_shipping_profiles, false);
-		    update_option('wplister_ebay_seller_payment_profiles', $result->seller_payment_profiles, false);
-		    update_option('wplister_ebay_seller_return_profiles', $result->seller_return_profiles, false);
-	    } else {
-		    if ( $return_result ) return $result;
-		    delete_option( 'wplister_ebay_seller_shipping_profiles' );
-		    delete_option( 'wplister_ebay_seller_payment_profiles' );
-		    delete_option( 'wplister_ebay_seller_return_profiles' );
-	    }
+        // eBay's reference: the list of policies is "no longer returned" as of version 1489, also for a seller who has some.
+        // So only a list with policies, or a clear "not opted in", says something about the lists. null: unknown, keep the stored ones
+        $lists    = array( 'SHIPPING' => array(), 'PAYMENT' => array(), 'RETURN_POLICY' => array() );
+        $profiles = $res->SellerProfilePreferences->SupportedSellerProfiles->SupportedSellerProfile ?? null;
+        foreach ( is_array( $profiles ) ? $profiles : array() as $profile ) {
+            if ( empty( $profile->getProfileID() ) || ! isset( $lists[ $profile->getProfileType() ] ) ) continue;
+            $seller_profile = new stdClass();
+            $seller_profile->ProfileID    = $profile->ProfileID;
+            $seller_profile->ProfileName  = $profile->ProfileName;
+            $seller_profile->ProfileType  = $profile->ProfileType;
+            $seller_profile->ShortSummary = $profile->ShortSummary;
+            $lists[ $profile->ProfileType ][] = $seller_profile;
+        }
+        $known = array_filter( $lists ) || false === $result->SellerProfileOptedIn;
+        $result->seller_shipping_profiles = $known ? $lists['SHIPPING'] : null;
+        $result->seller_payment_profiles  = $known ? $lists['PAYMENT'] : null;
+        $result->seller_return_profiles   = $known ? $lists['RETURN_POLICY'] : null;
 
         if ( $return_result ) return $result;
-        update_option('wplister_ebay_seller_profiles_enabled', $result->SellerProfileOptedIn ? 'yes' : 'no' );
+
+        if ( array_filter( $lists ) ) {
+            update_option('wplister_ebay_seller_shipping_profiles', $result->seller_shipping_profiles, false);
+            update_option('wplister_ebay_seller_payment_profiles', $result->seller_payment_profiles, false);
+            update_option('wplister_ebay_seller_return_profiles', $result->seller_return_profiles, false);
+        } elseif ( $known ) {
+            delete_option( 'wplister_ebay_seller_shipping_profiles' );
+            delete_option( 'wplister_ebay_seller_payment_profiles' );
+            delete_option( 'wplister_ebay_seller_return_profiles' );
+        }
+        if ( null !== $result->SellerProfileOptedIn ) update_option('wplister_ebay_seller_profiles_enabled', $result->SellerProfileOptedIn ? 'yes' : 'no' );
         delete_option( 'wplister_ebay_seller_profiles' );
 
     }

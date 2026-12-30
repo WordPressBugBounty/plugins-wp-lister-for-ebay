@@ -666,6 +666,14 @@ class EbatNs_Client
 		$this->_parser = new EbatNs_ResponseParser( $this, 'urn:ebay:apis:eBLBaseComponents', $this->_parserOptions );
 		return $this->_parser->decode( $method . 'Response', $msg, $parseMode );
 	} 
+	// ***** BEGIN EBATNS PATCH *****
+	// Did eBay send "false" for this field in the last answer? The answer itself has null then, as if nothing was sent.
+	// Only for names that appear once in an answer.
+	public function answeredFalse( $field )
+	{
+		return $this->_parser instanceof EbatNs_ResponseParser && isset( $this->_parser->falseFields[ $field ] );
+	}
+	// ***** END EBATNS PATCH *****
 	// should generate a complete SOAP-envelope for the request
 	function buildMessage( $body, $header )
 	{

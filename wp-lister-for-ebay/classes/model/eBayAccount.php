@@ -339,12 +339,31 @@ class WPLE_eBayAccount extends WPL_Core {
         if ( $result ) {
             $account = new WPLE_eBayAccount( $this->id );
             $account->oosc_mode         = $result->OutOfStockControl    ? 1 : 0;
-            $account->seller_profiles   = $result->SellerProfileOptedIn ? 1 : 0;
-            $account->shipping_profiles = maybe_serialize( $result->seller_shipping_profiles );
-            $account->payment_profiles  = maybe_serialize( $result->seller_payment_profiles );
-            $account->return_profiles   = maybe_serialize( $result->seller_return_profiles );
+            // null: eBay did not tell it, the stored value stays
+            if ( null !== $result->SellerProfileOptedIn ) $account->seller_profiles = $result->SellerProfileOptedIn ? 1 : 0;
+            if ( null !== $result->seller_shipping_profiles ) {
+                $account->shipping_profiles = maybe_serialize( $result->seller_shipping_profiles );
+                $account->payment_profiles  = maybe_serialize( $result->seller_payment_profiles );
+                $account->return_profiles   = maybe_serialize( $result->seller_return_profiles );
+            }
             $account->update();
         }
+        if ( ! $result || null === $result->seller_shipping_profiles ) $this->tellPoliciesNotRefreshed();
+    }
+
+    /** eBay did not send the business policies. Most sellers have none: only say so if this account has. */
+    private function tellPoliciesNotRefreshed() {
+        $account = new WPLE_eBayAccount( $this->id );
+        if ( maybe_unserialize( $account->shipping_profiles ) || maybe_unserialize( $account->payment_profiles ) || maybe_unserialize( $account->return_profiles ) ) {
+            /* translators: %s: title of the eBay account */
+            $msg = __( 'eBay did not send the business policies of your account "%s", so they could not be refreshed. WP-Lister keeps the policies it has stored.', 'wp-lister-for-ebay' );
+        } elseif ( $account->seller_profiles ) {
+            /* translators: %s: title of the eBay account */
+            $msg = __( 'eBay did not send the business policies of your account "%s". Policies that are already selected in your profiles and products are still used.', 'wp-lister-for-ebay' );
+        } else {
+            return;
+        }
+        wple_show_message( sprintf( $msg, esc_html( $account->title ) ), 'warn', array( 'persistent' => true ) );
     }
 
 	// delete account

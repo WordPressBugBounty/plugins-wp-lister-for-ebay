@@ -3,7 +3,7 @@
 Plugin Name: WP-Lister Lite for eBay
 Plugin URI: https://wordpress.org/plugins/wp-lister-for-ebay/
 Description: List products from WordPress on eBay. The easy way.
-Version: 3.8.22
+Version: 3.8.22.1
 Author: WP Lab
 Author URI: https://www.wplister.com/
 Max WP Version: 7.2
@@ -26,7 +26,7 @@ if ( version_compare( PHP_VERSION, '7.4', '<' ) ) {
 
 if ( class_exists('WPL_WPLister') ) die(sprintf( 'WP-Lister for eBay %s is already installed and activated. Please deactivate any other version before you activate this one.', WPLE_PLUGIN_VERSION ));
 
-define('WPLE_PLUGIN_VERSION', '3.8.22' );
+define('WPLE_PLUGIN_VERSION', '3.8.22.1' );
 define('WPLE_PLUGIN_PATH', realpath( dirname(__FILE__) ) );
 define('WPLE_PLUGIN_URL', plugins_url() . '/' . basename(dirname(__FILE__)) . '/' );
 // backwards compatibility for add-ons - will be removed in next major release (3.3)

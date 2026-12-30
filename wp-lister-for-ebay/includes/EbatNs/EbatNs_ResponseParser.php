@@ -146,6 +146,11 @@ class EbatNs_ResponseParser
             return null;
     }
 
+    // ***** BEGIN EBATNS PATCH *****
+    // names of the boolean fields that were "false" in this answer
+    public $falseFields = array();
+    // ***** END EBATNS PATCH *****
+
     function decode ($responseName, $messageText, $parseMode = EBATNS_PARSEMODE_CALL, $responseTypeName = null)
     {
         $this->_responseObject = null;
@@ -405,6 +410,10 @@ class EbatNs_ResponseParser
 
         // ***** BEGIN EBATNS PATCH *****
         $infoMember = isset($typeInfoParent['elements'][$mapName]) ? $typeInfoParent['elements'][$mapName] : ['type' => 'string', 'cardinality' => '..'];
+        // ***** END EBATNS PATCH *****
+        // ***** BEGIN EBATNS PATCH *****
+        // the converter turns false into null, like a field eBay did not send. Remember what was sent
+        if ( 'boolean' === $infoMember['type'] && 'false' === $data ) $this->falseFields[ $mapName ] = true;
         // ***** END EBATNS PATCH *****
         $data = $this->_decodeData($data, $infoMember['type']);
         

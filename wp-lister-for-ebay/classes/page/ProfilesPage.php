@@ -310,6 +310,9 @@ class ProfilesPage extends WPL_Page {
                 }
             }
 		}
+		$seller_shipping_profiles = wple_add_stored_policy( $seller_shipping_profiles, $details['seller_shipping_profile_id'] ?? '' );
+		$seller_payment_profiles  = wple_add_stored_policy( $seller_payment_profiles, $details['seller_payment_profile_id'] ?? '' );
+		$seller_return_profiles   = wple_add_stored_policy( $seller_return_profiles, $details['seller_return_profile_id'] ?? '' );
 
 
 		$aData = array(

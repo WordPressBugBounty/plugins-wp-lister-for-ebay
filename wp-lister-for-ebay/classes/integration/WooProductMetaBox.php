@@ -781,12 +781,16 @@ class WpLister_Product_MetaBox {
 
 
 		// $wpl_seller_profiles_enabled	= get_option('wplister_ebay_seller_profiles_enabled');
-		if ( $wpl_seller_profiles_enabled ) {
+		// a stored policy is still sent if the account does not use policies any more: show it, so that it can be removed
+		if ( $wpl_seller_profiles_enabled || get_post_meta( $post->ID, '_ebay_seller_payment_profile_id', true ) || get_post_meta( $post->ID, '_ebay_seller_return_profile_id', true ) ) {
 
 			// $wpl_seller_shipping_profiles	= get_option('wplister_ebay_seller_shipping_profiles');
 			// $wpl_seller_payment_profiles	= get_option('wplister_ebay_seller_payment_profiles');
 			// $wpl_seller_return_profiles		= get_option('wplister_ebay_seller_return_profiles');
 			// echo "<pre>";print_r($wpl_seller_payment_profiles);echo"</pre>";#die();
+
+			$wpl_seller_payment_profiles = wple_add_stored_policy( $wpl_seller_payment_profiles, get_post_meta( $post->ID, '_ebay_seller_payment_profile_id', true ) );
+			$wpl_seller_return_profiles  = wple_add_stored_policy( $wpl_seller_return_profiles, get_post_meta( $post->ID, '_ebay_seller_return_profile_id', true ) );
 
 			if ( is_array( $wpl_seller_payment_profiles ) ) {
 
@@ -2244,6 +2248,7 @@ class WpLister_Product_MetaBox {
 		$item_details['shipping_int_calc_profile']           = get_post_meta( $post->ID, '_ebay_shipping_int_calc_profile', true );
 		$item_details['shipping_int_flat_profile']           = get_post_meta( $post->ID, '_ebay_shipping_int_flat_profile', true );
 		$item_details['seller_shipping_profile_id']          = get_post_meta( $post->ID, '_ebay_seller_shipping_profile_id', true );
+		$wpl_seller_shipping_profiles                        = wple_add_stored_policy( $wpl_seller_shipping_profiles, $item_details['seller_shipping_profile_id'] );
 		$item_details['PackagingHandlingCosts']              = get_post_meta( $post->ID, '_ebay_PackagingHandlingCosts', true );
 		$item_details['InternationalPackagingHandlingCosts'] = get_post_meta( $post->ID, '_ebay_InternationalPackagingHandlingCosts', true );
 		$item_details['shipping_service_type']               = get_post_meta( $post->ID, '_ebay_shipping_service_type', true );

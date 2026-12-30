@@ -995,3 +995,22 @@ function wple_order_dispatch_by_state( $order, $now = null ) {
 
     return wple_dispatch_by_state( $handle_by, $shipped, $now );
 }
+
+/**
+ * The business policies to choose from, always with the one that is stored: a choice that is not on the page would be lost with the
+ * next "Save", although nobody has changed it.
+ *
+ * @param object[]|mixed $policies from the account, not an array if WP-Lister does not know them
+ * @param string         $stored   ID of the policy in the product or profile
+ * @return object[]|mixed
+ */
+function wple_add_stored_policy( $policies, $stored ) {
+    if ( empty( $stored ) ) return $policies;
+    foreach ( is_array( $policies ) ? $policies : array() as $policy ) {
+        if ( $policy->ProfileID == $stored ) return $policies;
+    }
+
+    $policies   = is_array( $policies ) ? $policies : array();
+    $policies[] = (object) array( 'ProfileID' => $stored, 'ProfileName' => $stored, 'ShortSummary' => __( 'not in the list of policies from eBay', 'wp-lister-for-ebay' ) );
+    return $policies;
+}

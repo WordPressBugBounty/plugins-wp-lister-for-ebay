@@ -613,6 +613,12 @@ class ItemBuilderModel extends WPL_Model {
 				}
 			}
 
+			// There is no list, although the account uses policies: earlier versions emptied it when eBay did not send one.
+			// Then the ID is sent like the payment and return policy below, and eBay checks it.
+			$opted_out = isset( $accounts[ $this->account_id ] ) && '0' === (string) $accounts[ $this->account_id ]->seller_profiles;
+			$no_own_list = isset( $accounts[ $this->account_id ] ) && ! $accounts[ $this->account_id ]->shipping_profiles; // the option may hold the list of another account
+			if ( ( ! $seller_shipping_profiles || $no_own_list ) && ! $opted_out ) $profile_exists = true;
+
 			if ( $profile_exists ) {
 				$SellerProfiles->SellerShippingProfile = new SellerShippingProfileType();
 				$SellerProfiles->SellerShippingProfile->setShippingProfileID( $this->profile_details['seller_shipping_profile_id'] );
